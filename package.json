@@ -1,0 +1,16 @@
+{
+  "name": "labi-monorepo",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "dev:storefront": "pnpm --filter @labi/storefront dev",
+    "dev:admin": "pnpm --filter @labi/admin dev",
+    "build:storefront": "pnpm --filter @labi/storefront build",
+    "build:admin": "pnpm --filter @labi/admin build"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "prettier": "^3.9.6",
+    "eslint": "^10.8.1"
+  }
+}
