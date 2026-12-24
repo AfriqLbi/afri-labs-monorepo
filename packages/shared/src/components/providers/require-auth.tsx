@@ -8,10 +8,10 @@
  */
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth, useAdminAuth } from "../../hooks/use-auth.ts";
-import type { UserRole } from "../../lib/api.ts";
+import { userRole, type StaffRole } from "../../lib/api.ts";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 
-type Props = { roles?: UserRole[] };
+type Props = { roles?: StaffRole[] };
 
 // ── Customer route guard ───────────────────────────────────────────────────────
 
@@ -30,7 +30,7 @@ export function RequireAuth({ roles }: Props) {
     );
   }
 
-  if (roles && user && !roles.includes(user.role)) {
+  if (roles && user && !roles.includes(userRole(user) as StaffRole)) {
     return <Navigate to="/" replace />;
   }
 
@@ -56,11 +56,13 @@ export function RequireAdmin({ roles }: Props) {
 
   const allowed = roles ?? [
     "super_admin",
-    "merchandiser",
-    "support_agent",
-    "staff",
+    "country_manager",
+    "store_manager",
+    "store_staff",
+    "finance",
+    "tailor",
   ];
-  if (user && !allowed.includes(user.role)) {
+  if (user && !allowed.includes(userRole(user) as StaffRole)) {
     return <Navigate to="/login" replace />;
   }
 

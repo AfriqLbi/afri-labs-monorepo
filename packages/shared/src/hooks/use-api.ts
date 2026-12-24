@@ -1,1108 +1,1375 @@
 ﻿/**
- * Thin wrappers over TanStack Query for each API resource.
- * Keeps page components clean — one import, one hook call.
+ * TanStack Query wrappers over the backend-v2 API client.
+ * One hook per resource keeps page components free of query plumbing.
  */
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  catalog,
-  orders,
-  customOrders,
+  accounting,
+  adminCatalogue,
+  alterations,
+  auth,
+  campaigns,
+  catalogue,
+  coupons,
+  customRequests,
+  delivery,
+  giftCards,
+  groupOrders,
+  inventory,
+  lookbooks,
+  loyalty,
   measurements,
-  adminOrders,
-  adminCustomOrders,
-  adminAnalytics,
-  adminCatalog,
-  lookbook,
-  adminLookbook,
+  notifications,
+  orders,
+  organisation,
+  pos,
+  payments,
+  pricing,
+  productionJobs,
+  purchaseOrders,
+  reports,
+  returnsApi,
+  salesEvents,
+  segments,
+  settlements,
+  shipments,
+  stockCounts,
+  storeCredit,
+  suppliers,
+  support,
+  transfers,
+  users,
+  type OrgDoc,
 } from "../lib/api.ts";
 
-// ── Catalog ───────────────────────────────────────────────────────────────────
+// Re-exported so pages can pull the scope hook from the same module as their
+// data hooks.
+export { useStoreScope } from "../components/providers/scope.tsx";
+
+type AnyDoc = OrgDoc;
+
+const LIST_STALE = 30_000;
+const PERSONAL = { meta: { persist: false } } as const;
+
+function useList<Q>(key: string, fn: () => Promise<AnyDoc[]>) {
+  return useQuery({
+    queryKey: [key],
+    queryFn: fn,
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
+function useMutation2<TArgs>(
+  invalidate: string[],
+  fn: (args: TArgs) => Promise<unknown>,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      for (const key of invalidate) {
+        qc.invalidateQueries({ queryKey: [key] });
+      }
+    },
+  });
+}
+
+// ── Catalogue (storefront) ─────────────────────────────────────────────────────
 
 export function useProducts(
-  params?: Parameters<typeof catalog.listProducts>[0],
+  storeId: string | null,
+  params?: { q?: string; category?: string; limit?: number; skip?: number },
 ) {
   return useQuery({
-    queryKey: ["products", params],
-    queryFn: () => catalog.listProducts(params),
-    staleTime: 5 * 60_000, // 5 minutes — product catalog changes infrequently
-    gcTime: 24 * 60 * 60_000,
-  });
-}
-
-export function useProduct(slug: string) {
-  return useQuery({
-    queryKey: ["product", slug],
-    queryFn: () => catalog.getProduct(slug),
+    queryKey: ["store-products", storeId, params],
+    queryFn: () => catalogue.listProducts(storeId!, params),
+    enabled: Boolean(storeId),
     staleTime: 5 * 60_000,
-    gcTime: 24 * 60 * 60_000,
-    enabled: !!slug,
   });
 }
 
-export function useCategories(type?: "category" | "section") {
+export function useProductBySlug(storeId: string | null, slug: string | null) {
   return useQuery({
-    queryKey: ["categories", type],
-    queryFn: () => catalog.listCategories(type),
-    staleTime: 10 * 60_000, // 10 minutes — categories barely change
-    gcTime: 24 * 60 * 60_000,
+    queryKey: ["store-product-slug", storeId, slug],
+    queryFn: () => catalogue.getProductBySlug(storeId!, slug!),
+    enabled: Boolean(storeId && slug),
+    staleTime: 5 * 60_000,
   });
 }
 
-// ── Orders ────────────────────────────────────────────────────────────────────
-
-export function useMyOrders(page = 1) {
+export function useProductVariants(
+  storeId: string | null,
+  productId: string | null,
+) {
   return useQuery({
-    queryKey: ["my-orders", page],
-    queryFn: () => orders.mine(page),
-    staleTime: 0,
-    // Poll every 30s so production stage badges update without a manual refresh.
-    refetchInterval: 30_000,
-    meta: { persist: false }, // personal data — never write to localStorage
-  });
-}
-
-export function useOrder(id: string, linkToken?: string) {
-  return useQuery({
-    queryKey: ["order", id, linkToken],
-    queryFn: () => orders.get(id, linkToken),
-    staleTime: 0,
-    // Poll every 20s on the order detail / tracking page so stage changes
-    // (set by admin) appear quickly for both guests and logged-in customers.
-    // Stops polling once the order reaches a terminal state.
-    refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      const TERMINAL = new Set([
-        "fulfilled",
-        "cancelled",
-        "refunded",
-        "failed",
-        "abandoned",
-      ]);
-      if (status && TERMINAL.has(status)) return false;
-      return 20_000;
-    },
-    meta: { persist: false },
-    enabled: !!id,
-  });
-}
-
-// Statuses that should stop polling once observed on the confirm page.
-const ORDER_STATUS_TERMINAL = new Set([
-  "paid",
-  "failed",
-  "awaiting_shipping_quote",
-  "cancelled",
-  "fulfilled",
-  "refunded",
-  "abandoned",
-]);
-
-/**
- * Used by the checkout confirmation page. Polls the public reference-lookup
- * endpoint until the order reaches a terminal status (payment confirmed by
- * the webhook) or ~45s elapse. Returns minimal status data only.
- */
-export function useOrderByReference(ref: string | null) {
-  const startRef = useRef(Date.now());
-  return useQuery({
-    queryKey: ["order-by-ref", ref],
-    queryFn: () => orders.getByReference(ref!),
-    enabled: !!ref,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      if (status && ORDER_STATUS_TERMINAL.has(status)) return false;
-      if (Date.now() - startRef.current > 45_000) return false;
-      return 2500;
-    },
-    staleTime: 0,
-    retry: 1,
-    meta: { persist: false },
-  });
-}
-
-export function useOrderProductionHistory(orderId: string) {
-  return useQuery({
-    queryKey: ["production-history", orderId],
-    queryFn: () => orders.getProductionHistory(orderId),
-    staleTime: 0, // always considered stale so invalidation always re-fetches
-    enabled: !!orderId,
-  });
-}
-
-// ── Custom Orders ─────────────────────────────────────────────────────────────
-
-export function useMyCustomOrders(page = 1) {
-  return useQuery({
-    queryKey: ["my-custom-orders", page],
-    queryFn: () => customOrders.mine(page),
-    staleTime: 0,
-    // Poll every 30s so in_production status and stage changes are visible
-    // without the customer needing to refresh.
-    refetchInterval: 30_000,
-  });
-}
-
-export function useCustomOrder(id: string) {
-  return useQuery({
-    queryKey: ["custom-order", id],
-    queryFn: () => customOrders.get(id),
-    staleTime: 30_000,
-    enabled: !!id,
-  });
-}
-
-// ── Measurements ──────────────────────────────────────────────────────────────
-
-export function useMeasurementProfiles() {
-  return useQuery({
-    queryKey: ["measurement-profiles"],
-    queryFn: () => measurements.list(),
+    queryKey: ["store-product-variants", storeId, productId],
+    queryFn: () => catalogue.listVariants(storeId!, productId!),
+    enabled: Boolean(storeId && productId),
     staleTime: 60_000,
   });
 }
 
-// ── Admin: Orders ─────────────────────────────────────────────────────────────
+export function useSizeChart(countryId: string | null, category?: string) {
+  return useQuery({
+    queryKey: ["size-chart", countryId, category],
+    queryFn: () => catalogue.sizeChart(countryId!, category),
+    enabled: Boolean(countryId),
+    staleTime: 60 * 60_000,
+  });
+}
 
-export function useAdminOrders(
-  params?: Parameters<typeof adminOrders.list>[0],
-) {
+// ── Lookbooks ──────────────────────────────────────────────────────────────────
+
+export function useLookbooks() {
+  return useQuery({
+    queryKey: ["lookbooks"],
+    queryFn: () => lookbooks.list(),
+    staleTime: 10 * 60_000,
+  });
+}
+
+export function useAdminLookbooks() {
+  return useList("admin-lookbooks", () => lookbooks.list());
+}
+
+export function useAdminCreateLookbook() {
+  return useMutation2(
+    ["admin-lookbooks", "lookbooks"],
+    (dto: Parameters<typeof lookbooks.create>[0]) => lookbooks.create(dto),
+  );
+}
+
+export function useAdminUpdateLookbook() {
+  return useMutation2(
+    ["admin-lookbooks", "lookbooks"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      lookbooks.update(id, dto),
+  );
+}
+
+export function useAdminDeleteLookbook() {
+  return useMutation2(["admin-lookbooks", "lookbooks"], (id: string) =>
+    lookbooks.remove(id),
+  );
+}
+
+// ── Orders ─────────────────────────────────────────────────────────────────────
+
+export function useAdminOrders(params?: {
+  storeId?: string;
+  status?: string;
+  limit?: number;
+}) {
   return useQuery({
     queryKey: ["admin-orders", params],
-    queryFn: () => adminOrders.list(params),
-    staleTime: 20_000,
-    meta: { persist: false },
+    queryFn: () => orders.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
   });
 }
 
-export function useAdminOrder(id: string) {
+export function useOrder(id: string | null, guestJwt?: string) {
   return useQuery({
-    queryKey: ["admin-order", id],
-    queryFn: () => adminOrders.get(id),
-    staleTime: 20_000,
-    meta: { persist: false },
-    enabled: !!id,
-  });
-}
-
-export function useAdminCustomOrders(
-  params?: Parameters<typeof adminCustomOrders.list>[0],
-) {
-  return useQuery({
-    queryKey: ["admin-custom-orders", params],
-    queryFn: () => adminCustomOrders.list(params),
-    staleTime: 0, // always refetch when invalidated; mutations happen frequently here
-    meta: { persist: false },
-  });
-}
-
-// ── Admin: Analytics ──────────────────────────────────────────────────────────
-
-export function useAdminMetrics() {
-  return useQuery({
-    queryKey: ["admin-metrics"],
-    queryFn: () => adminAnalytics.metrics(),
-    staleTime: 60_000,
-    meta: { persist: false },
-  });
-}
-
-export function useAdminRevenueSeries(months = 6) {
-  return useQuery({
-    queryKey: ["admin-revenue-series", months],
-    queryFn: () => adminAnalytics.revenueSeries(months),
-    staleTime: 60_000,
-    meta: { persist: false },
-  });
-}
-
-export function useAdminCategoryMix() {
-  return useQuery({
-    queryKey: ["admin-category-mix"],
-    queryFn: () => adminAnalytics.categoryMix(),
-    staleTime: 60_000,
-    meta: { persist: false },
-  });
-}
-
-export function useAdminTopProducts() {
-  return useQuery({
-    queryKey: ["admin-top-products"],
-    queryFn: () => adminAnalytics.topProducts(),
-    staleTime: 60_000,
-    meta: { persist: false },
-  });
-}
-
-// ── Admin: Products ───────────────────────────────────────────────────────────
-
-export function useAdminProducts(
-  params?: Parameters<typeof adminCatalog.listProducts>[0],
-) {
-  return useQuery({
-    queryKey: ["admin-products", params],
-    queryFn: () => adminCatalog.listProducts(params),
-    staleTime: 30_000,
-    meta: { persist: false },
-  });
-}
-
-export function useAdminLowStock() {
-  return useQuery({
-    queryKey: ["admin-low-stock"],
-    queryFn: () => adminAnalytics.lowStock(),
-    staleTime: 60_000,
-    meta: { persist: false },
-  });
-}
-
-// ── Mutation helpers ──────────────────────────────────────────────────────────
-
-export function useAdminSetStock() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ productId, stock }: { productId: string; stock: number }) =>
-      adminCatalog.setStock({ productId, stock }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-products"] });
-      qc.invalidateQueries({ queryKey: ["admin-low-stock"] });
+    queryKey: ["order", id, guestJwt],
+    queryFn: () => orders.get(id!, guestJwt),
+    enabled: Boolean(id),
+    staleTime: 0,
+    refetchInterval: (q) => {
+      const status = (q.state.data as { status?: string } | undefined)?.status;
+      if (status && ["delivered", "cancelled", "refunded"].includes(status))
+        return false;
+      return 20_000;
     },
+    ...PERSONAL,
   });
 }
 
-export function useAdminCreateProduct() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: unknown) => adminCatalog.createProduct(dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
-  });
+export function useCancelOrder() {
+  return useMutation2(["order"], (id: string) => orders.cancel(id));
 }
 
-export function useAdminUpdateProduct() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, dto }: { id: string; dto: unknown }) =>
-      adminCatalog.updateProduct(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
-  });
+export function useRefundPayment() {
+  return useMutation2(["admin-orders"], ({
+    id,
+    amountMinorUnits,
+    reason,
+  }: {
+    id: string;
+    amountMinorUnits: number;
+    reason?: string;
+  }) => payments.refund(id, { amountMinorUnits, reason }));
 }
 
-export function useAdminDeleteProduct() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminCatalog.deleteProduct(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
-  });
-}
+// ── POS ────────────────────────────────────────────────────────────────────────
 
-export function useAdminToggleTag() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, tag }: { id: string; tag: string }) =>
-      adminCatalog.toggleTag(id, tag),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
-  });
-}
-
-export function useAdminCatalogCategories() {
-  return useQuery({
-    queryKey: ["admin-catalog-categories"],
-    queryFn: () => adminCatalog.listCategories(),
-    staleTime: 300_000,
-  });
-}
-
-export function useAdminCatalogBrands() {
-  return useQuery({
-    queryKey: ["admin-catalog-brands"],
-    queryFn: () => adminCatalog.listBrands(),
-    staleTime: 300_000,
-  });
-}
-
-export function useAdminCreateCategory() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: unknown) => adminCatalog.createCategory(dto),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-catalog-categories"] });
-      qc.invalidateQueries({ queryKey: ["categories"] });
-    },
-  });
-}
-
-export function useAdminUpdateCategory() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, dto }: { id: string; dto: unknown }) =>
-      adminCatalog.updateCategory(id, dto),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-catalog-categories"] });
-      qc.invalidateQueries({ queryKey: ["categories"] });
-    },
-  });
-}
-
-export function useAdminDeleteCategory() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminCatalog.deleteCategory(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-catalog-categories"] });
-      qc.invalidateQueries({ queryKey: ["categories"] });
-    },
-  });
-}
-
-export function useAdminFulfilOrder() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminOrders.fulfil(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
-  });
-}
-
-export function useAdminCancelOrder() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminOrders.cancel(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
-  });
-}
-
-export function useAdminUpdateProductionStage() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      stage,
-      note,
-    }: {
-      id: string;
-      stage: string;
-      note?: string;
-    }) => adminOrders.updateProductionStage(id, stage, note),
-    onSuccess: (_data, variables) => {
-      // Force-refetch all admin-orders queries (includes the production queue)
-      qc.invalidateQueries({
-        queryKey: ["admin-orders"],
-        refetchType: "all",
-      });
-      // Force refetch of the specific order's production history immediately
-      qc.invalidateQueries({
-        queryKey: ["production-history", variables.id],
-        refetchType: "all",
-      });
-      // Also invalidate the broad key in case other components watch it
-      qc.invalidateQueries({
-        queryKey: ["production-history"],
-        refetchType: "all",
-      });
-    },
-  });
-}
-
-export function useAdminSetCustomOrderQuote() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminCustomOrders.setQuote>[1];
-    }) => adminCustomOrders.setQuote(id, dto),
-    onSuccess: () => {
-      qc.invalidateQueries({
-        queryKey: ["admin-custom-orders"],
-        refetchType: "all",
-      });
-    },
-  });
-}
-
-export function useAdminMoveCustomOrderToProduction() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminCustomOrders.moveToProduction(id),
-    onSuccess: (_data, id) => {
-      qc.invalidateQueries({ queryKey: ["admin-custom-orders"] });
-      // Moving to production initialises a new production stage record,
-      // so force-refetch the history for this order immediately.
-      qc.invalidateQueries({
-        queryKey: ["production-history", id],
-        refetchType: "all",
-      });
-      qc.invalidateQueries({
-        queryKey: ["production-history"],
-        refetchType: "all",
-      });
-    },
-  });
-}
-
-export function useAdminUpdateCustomOrderProductionStage() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      stage,
-      note,
-    }: {
-      id: string;
-      stage: "cutting" | "sewing" | "quality_check" | "ready" | "delivered";
-      note?: string;
-    }) => adminCustomOrders.updateProductionStage(id, stage, note),
-    onSuccess: (_data, variables) => {
-      qc.invalidateQueries({ queryKey: ["admin-custom-orders"] });
-      qc.invalidateQueries({ queryKey: ["admin-custom-orders-production"] });
-      // Force-refetch the specific order's production history immediately
-      qc.invalidateQueries({
-        queryKey: ["production-history", variables.id],
-        refetchType: "all",
-      });
-      qc.invalidateQueries({
-        queryKey: ["production-history"],
-        refetchType: "all",
-      });
-    },
-  });
-}
-
-// ── Lookbook ──────────────────────────────────────────────────────────────────
-
-export function useLookbook() {
-  return useQuery({
-    queryKey: ["lookbook"],
-    queryFn: () => lookbook.list(),
-    staleTime: 10 * 60_000,
-    gcTime: 24 * 60 * 60_000,
-  });
-}
-
-export function useAdminLookbook() {
-  return useQuery({
-    queryKey: ["admin-lookbook"],
-    queryFn: () => adminLookbook.list(),
-    staleTime: 30_000,
-  });
-}
-
-export function useAdminCreateLookbookItem() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminLookbook.create>[0]) =>
-      adminLookbook.create(dto),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
-      qc.invalidateQueries({ queryKey: ["lookbook"] });
-    },
-  });
-}
-
-export function useAdminUpdateLookbookItem() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminLookbook.update>[1];
-    }) => adminLookbook.update(id, dto),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
-      qc.invalidateQueries({ queryKey: ["lookbook"] });
-    },
-  });
-}
-
-export function useAdminDeleteLookbookItem() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminLookbook.remove(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
-      qc.invalidateQueries({ queryKey: ["lookbook"] });
-    },
-  });
-}
-
-export function useAdminReorderLookbook() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (items: { id: string; sortOrder: number }[]) =>
-      adminLookbook.reorder(items),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-lookbook"] }),
-  });
-}
-
-// ── Shipping estimate ─────────────────────────────────────────────────────────
-
-import { adminShipping, shipping } from "../lib/api.ts";
-
-export function useShippingEstimate(
-  address: { country: string; state?: string } | null,
-  cartId?: string,
-  pickup?: boolean,
-) {
-  return useQuery({
-    queryKey: ["shipping-estimate", address, cartId, pickup],
-    queryFn: () =>
-      shipping.estimate({
-        address: address!,
-        cartId,
-        pickup,
-      }),
-    enabled: !!address?.country,
-    staleTime: 60_000,
-    retry: 1,
-    meta: { persist: false },
-  });
-}
-
-// ── Admin: Shipping ───────────────────────────────────────────────────────────
-
-export function useAdminShippingZones() {
-  return useQuery({
-    queryKey: ["admin-shipping-zones"],
-    queryFn: () => adminShipping.listZones(),
-    staleTime: 5 * 60_000,
-    gcTime: 24 * 60 * 60_000,
-  });
-}
-
-export function useAdminShippingQuotes() {
-  return useQuery({
-    queryKey: ["admin-shipping-quotes"],
-    queryFn: () => adminShipping.listQuotes(),
-    staleTime: 15_000,
-    refetchInterval: 60_000,
-    meta: { persist: false },
-  });
-}
-export function useAdminShippingSettings() {
-  return useQuery({
-    queryKey: ["admin-shipping-settings"],
-    queryFn: () => adminShipping.getSettings(),
-    staleTime: 5 * 60_000,
-    gcTime: 24 * 60 * 60_000,
-  });
-}
-
-export function useAdminCreateShippingZone() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminShipping.createZone>[0]) =>
-      adminShipping.createZone(dto),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
-  });
-}
-
-export function useAdminUpdateShippingZone() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminShipping.updateZone>[1];
-    }) => adminShipping.updateZone(id, dto),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
-  });
-}
-
-export function useAdminDeleteShippingZone() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminShipping.deleteZone(id),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
-  });
-}
-
-export function useAdminSubmitShippingQuote() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      orderId,
-      dto,
-    }: {
-      orderId: string;
-      dto: Parameters<typeof adminShipping.submitQuote>[1];
-    }) => adminShipping.submitQuote(orderId, dto),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-shipping-quotes"] });
-      qc.invalidateQueries({ queryKey: ["admin-orders"] });
-    },
-  });
-}
-
-export function useAdminOverrideShippingFee() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      orderId,
-      dto,
-    }: {
-      orderId: string;
-      dto: Parameters<typeof adminShipping.overrideFee>[1];
-    }) => adminShipping.overrideFee(orderId, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
-  });
-}
-
-export function useAdminCreateShippingAdjustment() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      orderId,
-      dto,
-    }: {
-      orderId: string;
-      dto: Parameters<typeof adminShipping.createAdjustment>[1];
-    }) => adminShipping.createAdjustment(orderId, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
-  });
-}
-
-export function useAdminUpdateShippingSettings() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminShipping.updateSettings>[0]) =>
-      adminShipping.updateSettings(dto),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-shipping-settings"] }),
-  });
-}
-
-// ── Admin: Currency Config ─────────────────────────────────────────────────────
-
-import {
-  adminCurrencyConfig,
-  adminCountries,
-  adminStores,
-  adminPos,
-  adminReturns,
-  adminTransfers,
-  adminStockCounts,
-  adminReports,
-} from "../lib/api.ts";
-
-export function useAdminCurrencyConfig() {
-  return useQuery({
-    queryKey: ["admin-currency-config"],
-    queryFn: () => adminCurrencyConfig.get(),
-    staleTime: 5 * 60_000,
-    meta: { persist: false },
-  });
-}
-
-export function useAdminUpdateCurrencyConfig() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminCurrencyConfig.update>[0]) =>
-      adminCurrencyConfig.update(dto),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-currency-config"] }),
-  });
-}
-
-// ── Admin: Production Queue ───────────────────────────────────────────────────
-
-export function useAdminProductionQueue() {
-  const paidOrders = useQuery({
-    queryKey: ["admin-orders-production"],
-    queryFn: () => adminOrders.list({ status: "paid", limit: 50 }),
-    staleTime: 20_000,
-    meta: { persist: false },
-  });
-  const paidCustomOrders = useQuery({
-    queryKey: ["admin-custom-orders-production"],
-    queryFn: () =>
-      adminCustomOrders.list({ status: "in_production", limit: 50 }),
-    staleTime: 20_000,
-    meta: { persist: false },
-  });
-  return { paidOrders, paidCustomOrders };
-}
-
-// ── Admin: Countries ───────────────────────────────────────────────────────────
-
-export function useAdminCountries() {
-  return useQuery({
-    queryKey: ["admin-countries"],
-    queryFn: () => adminCountries.list(),
-    staleTime: 60_000,
-    meta: { persist: false },
-  });
-}
-
-export function useAdminCreateCountry() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminCountries.create>[0]) =>
-      adminCountries.create(dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-countries"] }),
-  });
-}
-
-export function useAdminUpdateCountry() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminCountries.update>[1];
-    }) => adminCountries.update(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-countries"] }),
-  });
-}
-
-// ── Admin: Stores ──────────────────────────────────────────────────────────────
-
-export function useAdminStores(countryId?: string) {
-  return useQuery({
-    queryKey: ["admin-stores", countryId],
-    queryFn: () =>
-      countryId
-        ? adminStores.listByCountry(countryId)
-        : Promise.resolve(
-            [] as Awaited<ReturnType<typeof adminStores.listByCountry>>,
-          ),
-    staleTime: 60_000,
-    meta: { persist: false },
-    enabled: !!countryId,
-  });
-}
-
-export function useAdminAllStores() {
-  // Fetches stores for all countries — used by POS, Transfers etc.
-  // We can't list all stores without a countryId, so this returns an empty placeholder.
-  // Consumers should select a country first and use useAdminStores(countryId).
-  return {
-    data: [] as Awaited<ReturnType<typeof adminStores.listByCountry>>,
-    isLoading: false,
-  };
-}
-
-export function useAdminCreateStore() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminStores.create>[0]) =>
-      adminStores.create(dto),
-    onSuccess: (_data, variables) =>
-      qc.invalidateQueries({ queryKey: ["admin-stores", variables.countryId] }),
-  });
-}
-
-export function useAdminUpdateStore() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminStores.update>[1];
-    }) => adminStores.update(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-stores"] }),
-  });
-}
-
-// ── Admin: POS ─────────────────────────────────────────────────────────────────
-
-export function useAdminPosOrders(
-  params?: Parameters<typeof adminPos.listOrders>[0],
-) {
+export function useAdminPosOrders(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["admin-pos-orders", params],
-    queryFn: () => adminPos.listOrders(params),
-    staleTime: 30_000,
-    meta: { persist: false },
+    queryFn: () => pos.listOrders(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
   });
 }
 
 export function useAdminCreatePosOrder() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminPos.createOrder>[0]) =>
-      adminPos.createOrder(dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-pos-orders"] }),
+  return useMutation2(
+    ["admin-pos-orders", "admin-orders"],
+    (dto: Parameters<typeof pos.createOrder>[0]) => pos.createOrder(dto),
+  );
+}
+
+// ── Custom requests + quotes ───────────────────────────────────────────────────
+
+export function useAdminCustomRequests(params?: {
+  status?: string;
+  storeId?: string;
+}) {
+  return useQuery({
+    queryKey: ["admin-custom-requests", params],
+    queryFn: () => customRequests.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
   });
 }
 
-// ── Admin: Returns ─────────────────────────────────────────────────────────────
+export function useAdminCustomRequest(id: string | null) {
+  return useQuery({
+    queryKey: ["admin-custom-request", id],
+    queryFn: () => customRequests.get(id!),
+    enabled: Boolean(id),
+    ...PERSONAL,
+  });
+}
 
-export function useAdminReturns(
-  params?: Parameters<typeof adminReturns.list>[0],
-) {
+export function useAdminCustomRequestQuotes(id: string | null) {
+  return useQuery({
+    queryKey: ["admin-custom-request-quotes", id],
+    queryFn: () => customRequests.listQuotes(id!),
+    enabled: Boolean(id),
+    ...PERSONAL,
+  });
+}
+
+export function useAdminAssignCustomRequest() {
+  return useMutation2(
+    ["admin-custom-requests"],
+    ({ id, staffId }: { id: string; staffId: string }) =>
+      customRequests.assignStaff(id, staffId),
+  );
+}
+
+export function useAdminCancelCustomRequest() {
+  return useMutation2(["admin-custom-requests"], (id: string) =>
+    customRequests.cancel(id),
+  );
+}
+
+export function useAdminCreateQuote() {
+  return useMutation2(
+    ["admin-custom-requests", "admin-custom-request-quotes"],
+    (dto: Parameters<typeof customRequests.createQuote>[0]) =>
+      customRequests.createQuote(dto),
+  );
+}
+
+export function useAdminSendQuote() {
+  return useMutation2(
+    ["admin-custom-requests", "admin-custom-request-quotes"],
+    ({ crId, qId }: { crId: string; qId: string }) =>
+      customRequests.sendQuote(crId, qId),
+  );
+}
+
+// ── Measurement profiles ───────────────────────────────────────────────────────
+
+export function useMeasurementProfiles() {
+  return useQuery({
+    queryKey: ["measurement-profiles"],
+    queryFn: () => measurements.mine(),
+    staleTime: 60_000,
+    ...PERSONAL,
+  });
+}
+
+export function useUpsertMeasurementProfile() {
+  return useMutation2(
+    ["measurement-profiles"],
+    (dto: Parameters<typeof measurements.upsertMine>[0]) =>
+      measurements.upsertMine(dto),
+  );
+}
+
+export function useDeleteMeasurementProfile() {
+  return useMutation2(["measurement-profiles"], (id: string) =>
+    measurements.remove(id),
+  );
+}
+
+export function useStaffMeasurementProfiles(customerId: string | null) {
+  return useQuery({
+    queryKey: ["staff-measurement-profiles", customerId],
+    queryFn: () => measurements.forCustomer(customerId!),
+    enabled: Boolean(customerId),
+    ...PERSONAL,
+  });
+}
+
+// ── Production jobs ─────────────────────────────────────────────────────────────
+
+export function useAdminProductionJobs(params?: {
+  storeId?: string;
+  status?: string;
+}) {
+  return useQuery({
+    queryKey: ["admin-production-jobs", params],
+    queryFn: () => productionJobs.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
+export function useAdminProductionJob(id: string | null) {
+  return useQuery({
+    queryKey: ["admin-production-job", id],
+    queryFn: () => productionJobs.get(id!),
+    enabled: Boolean(id),
+    ...PERSONAL,
+  });
+}
+
+export function useAdminUpdateProductionJob() {
+  return useMutation2(
+    ["admin-production-jobs", "admin-production-job"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      productionJobs.update(id, dto),
+  );
+}
+
+export function useAdminCancelProductionJob() {
+  return useMutation2(["admin-production-jobs"], (id: string) =>
+    productionJobs.cancel(id),
+  );
+}
+
+// ── Returns ─────────────────────────────────────────────────────────────────────
+
+export function useAdminReturns(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["admin-returns", params],
-    queryFn: () => adminReturns.list(params),
-    staleTime: 30_000,
-    meta: { persist: false },
+    queryFn: () => returnsApi.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
   });
 }
 
-export function useAdminReturn(id: string) {
+export function useAdminReturn(id: string | null) {
   return useQuery({
     queryKey: ["admin-return", id],
-    queryFn: () => adminReturns.get(id),
-    staleTime: 20_000,
-    enabled: !!id,
-    meta: { persist: false },
+    queryFn: () => returnsApi.get(id!),
+    enabled: Boolean(id),
+    ...PERSONAL,
   });
 }
 
 export function useAdminApproveReturn() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminReturns.approve(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-returns"] });
-      qc.invalidateQueries({ queryKey: ["admin-return"] });
-    },
-  });
+  return useMutation2(["admin-returns", "admin-return"], (id: string) =>
+    returnsApi.approve(id),
+  );
 }
 
 export function useAdminReceiveReturn() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminReturns.receive(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-returns"] });
-      qc.invalidateQueries({ queryKey: ["admin-return"] });
-    },
-  });
+  return useMutation2(["admin-returns", "admin-return"], (id: string) =>
+    returnsApi.receive(id),
+  );
 }
 
 export function useAdminInspectReturn() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminReturns.inspect>[1];
-    }) => adminReturns.inspect(id, dto),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-returns"] });
-      qc.invalidateQueries({ queryKey: ["admin-return"] });
-    },
-  });
+  return useMutation2(
+    ["admin-returns", "admin-return"],
+    ({ id, dto }: { id: string; dto: Parameters<typeof returnsApi.inspect>[1] }) =>
+      returnsApi.inspect(id, dto),
+  );
 }
 
 export function useAdminResolveReturn() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminReturns.resolve>[1];
-    }) => adminReturns.resolve(id, dto),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-returns"] });
-      qc.invalidateQueries({ queryKey: ["admin-return"] });
-    },
-  });
+  return useMutation2(
+    ["admin-returns", "admin-return"],
+    ({ id, dto }: { id: string; dto: Parameters<typeof returnsApi.resolve>[1] }) =>
+      returnsApi.resolve(id, dto),
+  );
 }
 
-// ── Admin: Transfers ───────────────────────────────────────────────────────────
+// ── Transfers ──────────────────────────────────────────────────────────────────
 
-export function useAdminTransfers(
-  params?: Parameters<typeof adminTransfers.list>[0],
-) {
+export function useAdminTransfers(params?: {
+  storeId?: string;
+  status?: string;
+}) {
   return useQuery({
     queryKey: ["admin-transfers", params],
-    queryFn: () => adminTransfers.list(params),
-    staleTime: 30_000,
-    meta: { persist: false },
+    queryFn: () => transfers.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
   });
 }
 
-export function useAdminTransfer(id: string) {
+export function useAdminTransfer(id: string | null) {
   return useQuery({
     queryKey: ["admin-transfer", id],
-    queryFn: () => adminTransfers.get(id),
-    staleTime: 20_000,
-    enabled: !!id,
-    meta: { persist: false },
+    queryFn: () => transfers.get(id!),
+    enabled: Boolean(id),
+    ...PERSONAL,
   });
 }
 
 export function useAdminCreateTransfer() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminTransfers.create>[0]) =>
-      adminTransfers.create(dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-transfers"] }),
-  });
+  return useMutation2(
+    ["admin-transfers"],
+    (dto: Parameters<typeof transfers.create>[0]) => transfers.create(dto),
+  );
 }
 
-export function useAdminApproveTransfer() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminTransfers.approve(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-transfers"] }),
-  });
-}
-
-export function useAdminRejectTransfer() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminTransfers.reject(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-transfers"] }),
-  });
-}
-
-export function useAdminShipTransfer() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, dto }: { id: string; dto?: { trackingRef?: string } }) =>
-      adminTransfers.ship(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-transfers"] }),
-  });
-}
-
-export function useAdminReceiveTransfer() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
+export function useAdminTransferAction() {
+  return useMutation2(
+    ["admin-transfers", "admin-transfer"],
+    ({
+      action,
       id,
       dto,
     }: {
+      action:
+        | "request"
+        | "approve"
+        | "reject"
+        | "ship"
+        | "receive"
+        | "resolve-discrepancy";
       id: string;
-      dto: Parameters<typeof adminTransfers.receive>[1];
-    }) => adminTransfers.receive(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-transfers"] }),
-  });
+      dto?: unknown;
+    }) => {
+      switch (action) {
+        case "request":
+          return transfers.request(id);
+        case "approve":
+          return transfers.approve(id);
+        case "reject":
+          return transfers.reject(id);
+        case "ship":
+          return transfers.ship(
+            id,
+            dto as Parameters<typeof transfers.ship>[1],
+          );
+        case "receive":
+          return transfers.receive(
+            id,
+            dto as Parameters<typeof transfers.receive>[1],
+          );
+        case "resolve-discrepancy":
+          return transfers.resolveDiscrepancy(
+            id,
+            dto as Parameters<typeof transfers.resolveDiscrepancy>[1],
+          );
+      }
+    },
+  );
 }
 
-// ── Admin: Stock Counts ────────────────────────────────────────────────────────
+// ── Stock counts ───────────────────────────────────────────────────────────────
 
-export function useAdminStockCounts(
-  params?: Parameters<typeof adminStockCounts.list>[0],
-) {
+export function useAdminStockCounts(params?: {
+  storeId?: string;
+  status?: string;
+}) {
   return useQuery({
     queryKey: ["admin-stock-counts", params],
-    queryFn: () => adminStockCounts.list(params),
-    staleTime: 30_000,
-    meta: { persist: false },
+    queryFn: () => stockCounts.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
   });
 }
 
-export function useAdminStockCount(id: string) {
+export function useAdminStockCount(id: string | null) {
   return useQuery({
     queryKey: ["admin-stock-count", id],
-    queryFn: () => adminStockCounts.get(id),
-    staleTime: 20_000,
-    enabled: !!id,
-    meta: { persist: false },
+    queryFn: () => stockCounts.get(id!),
+    enabled: Boolean(id),
+    ...PERSONAL,
   });
 }
 
 export function useAdminCreateStockCount() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminStockCounts.create>[0]) =>
-      adminStockCounts.create(dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-stock-counts"] }),
-  });
+  return useMutation2(
+    ["admin-stock-counts"],
+    (dto: Parameters<typeof stockCounts.create>[0]) => stockCounts.create(dto),
+  );
 }
 
-export function useAdminStartStockCount() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminStockCounts.start(id),
-    onSuccess: (_data, id) => {
-      qc.invalidateQueries({ queryKey: ["admin-stock-counts"] });
-      qc.invalidateQueries({ queryKey: ["admin-stock-count", id] });
+export function useAdminStockCountAction() {
+  return useMutation2(
+    ["admin-stock-counts", "admin-stock-count"],
+    ({
+      action,
+      id,
+      entries,
+    }: {
+      action: "start" | "submit-lines" | "submit" | "approve";
+      id: string;
+      entries?: { variantId: string; countedQty: number }[];
+    }) => {
+      switch (action) {
+        case "start":
+          return stockCounts.start(id);
+        case "submit-lines":
+          return stockCounts.submitLines(id, entries ?? []);
+        case "submit":
+          return stockCounts.submit(id);
+        case "approve":
+          return stockCounts.approve(id);
+      }
     },
+  );
+}
+
+// ── Suppliers / purchase orders ────────────────────────────────────────────────
+
+export function useAdminSuppliers() {
+  return useList("admin-suppliers", () => suppliers.list());
+}
+
+export function useAdminCreateSupplier() {
+  return useMutation2(
+    ["admin-suppliers"],
+    (dto: Parameters<typeof suppliers.create>[0]) => suppliers.create(dto),
+  );
+}
+
+export function useAdminUpdateSupplier() {
+  return useMutation2(
+    ["admin-suppliers"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      suppliers.update(id, dto),
+  );
+}
+
+export function useAdminDeleteSupplier() {
+  return useMutation2(["admin-suppliers"], (id: string) =>
+    suppliers.remove(id),
+  );
+}
+
+export function useAdminPurchaseOrders(params?: {
+  storeId?: string;
+  status?: string;
+}) {
+  return useQuery({
+    queryKey: ["admin-purchase-orders", params],
+    queryFn: () => purchaseOrders.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
   });
 }
 
-export function useAdminSubmitStockCountLines() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
+export function useAdminPurchaseOrder(id: string | null) {
+  return useQuery({
+    queryKey: ["admin-purchase-order", id],
+    queryFn: () => purchaseOrders.get(id!),
+    enabled: Boolean(id),
+    ...PERSONAL,
+  });
+}
+
+export function useAdminCreatePurchaseOrder() {
+  return useMutation2(
+    ["admin-purchase-orders"],
+    (dto: Parameters<typeof purchaseOrders.create>[0]) =>
+      purchaseOrders.create(dto),
+  );
+}
+
+export function useAdminPurchaseOrderAction() {
+  return useMutation2(
+    ["admin-purchase-orders", "admin-purchase-order"],
+    ({
+      action,
+      id,
+      lines,
+    }: {
+      action: "cancel" | "receive";
+      id: string;
+      lines?: { variantId: string; qtyReceived: number }[];
+    }) =>
+      action === "cancel"
+        ? purchaseOrders.cancel(id)
+        : purchaseOrders.receive(id, { lines: lines ?? [] }),
+  );
+}
+
+// ── Coupons / sales events / gift cards ───────────────────────────────────────
+
+export function useAdminCoupons() {
+  return useList("admin-coupons", () => coupons.list());
+}
+
+export function useAdminCreateCoupon() {
+  return useMutation2(
+    ["admin-coupons"],
+    (dto: Parameters<typeof coupons.create>[0]) => coupons.create(dto),
+  );
+}
+
+export function useAdminUpdateCoupon() {
+  return useMutation2(
+    ["admin-coupons"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      coupons.update(id, dto),
+  );
+}
+
+export function useAdminDeleteCoupon() {
+  return useMutation2(["admin-coupons"], (id: string) => coupons.remove(id));
+}
+
+export function useAdminSalesEvents(params?: { status?: string }) {
+  return useQuery({
+    queryKey: ["admin-sales-events", params],
+    queryFn: () => salesEvents.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
+export function useAdminCreateSalesEvent() {
+  return useMutation2(
+    ["admin-sales-events"],
+    (dto: Parameters<typeof salesEvents.create>[0]) => salesEvents.create(dto),
+  );
+}
+
+export function useAdminUpdateSalesEvent() {
+  return useMutation2(
+    ["admin-sales-events"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      salesEvents.update(id, dto),
+  );
+}
+
+export function useAdminCancelSalesEvent() {
+  return useMutation2(["admin-sales-events"], (id: string) =>
+    salesEvents.cancel(id),
+  );
+}
+
+export function useIssueGiftCard() {
+  return useMutation2(
+    ["admin-gift-cards"],
+    (dto: Parameters<typeof giftCards.issue>[0]) => giftCards.issue(dto),
+  );
+}
+
+export function useRedeemGiftCard() {
+  return useMutation2(
+    ["admin-gift-cards"],
+    ({
+      code,
+      appliedAmount,
+      orderId,
+    }: {
+      code: string;
+      appliedAmount: number;
+      orderId: string;
+    }) => giftCards.redeem(code, { appliedAmount, orderId }),
+  );
+}
+
+export function useVoidGiftCard() {
+  return useMutation2(["admin-gift-cards"], (code: string) =>
+    giftCards.void(code),
+  );
+}
+
+export function useGiftCardLookup(code: string | null) {
+  return useQuery({
+    queryKey: ["gift-card-lookup", code],
+    queryFn: () => giftCards.getByCode(code!),
+    enabled: Boolean(code),
+    retry: 1,
+    ...PERSONAL,
+  });
+}
+
+// ── Group orders ───────────────────────────────────────────────────────────────
+
+export function useAdminGroupOrders(params?: {
+  storeId?: string;
+  status?: string;
+}) {
+  return useQuery({
+    queryKey: ["admin-group-orders", params],
+    queryFn: () => groupOrders.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
+export function useAdminCreateGroupOrder() {
+  return useMutation2(
+    ["admin-group-orders"],
+    (dto: Record<string, unknown>) => groupOrders.create(dto),
+  );
+}
+
+export function useAdminGroupOrderAction() {
+  return useMutation2(
+    ["admin-group-orders"],
+    ({
+      action,
+      id,
+      memberId,
+      individualSpec,
+    }: {
+      action: "close" | "member-spec";
+      id: string;
+      memberId?: string;
+      individualSpec?: string;
+    }) =>
+      action === "close"
+        ? groupOrders.close(id)
+        : groupOrders.updateMemberSpec(id, memberId!, individualSpec ?? ""),
+  );
+}
+
+export function useGroupOrderByToken(token: string | null) {
+  return useQuery({
+    queryKey: ["group-order-by-token", token],
+    queryFn: () => groupOrders.getByToken(token!),
+    enabled: Boolean(token),
+    retry: 1,
+    ...PERSONAL,
+  });
+}
+
+export function useJoinGroupOrder() {
+  return useMutation2(
+    ["group-order-by-token"],
+    ({
       id,
       dto,
     }: {
       id: string;
-      dto: Parameters<typeof adminStockCounts.submitLines>[1];
-    }) => adminStockCounts.submitLines(id, dto),
-    onSuccess: (_data, variables) =>
-      qc.invalidateQueries({ queryKey: ["admin-stock-count", variables.id] }),
+      dto: { name: string; guestEmail?: string };
+    }) => groupOrders.join(id, dto),
+  );
+}
+
+// ── Alterations ───────────────────────────────────────────────────────────────
+
+export function useAdminAlterations(params?: {
+  storeId?: string;
+  status?: string;
+}) {
+  return useQuery({
+    queryKey: ["admin-alterations", params],
+    queryFn: () => alterations.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
   });
 }
 
-export function useAdminSubmitStockCount() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminStockCounts.submit(id),
-    onSuccess: (_data, id) => {
-      qc.invalidateQueries({ queryKey: ["admin-stock-counts"] });
-      qc.invalidateQueries({ queryKey: ["admin-stock-count", id] });
-    },
+export function useAdminCreateAlteration() {
+  return useMutation2(
+    ["admin-alterations"],
+    (dto: Record<string, unknown>) => alterations.create(dto),
+  );
+}
+
+export function useAdminAlterationAction() {
+  return useMutation2(
+    ["admin-alterations"],
+    ({
+      action,
+      id,
+      staffId,
+      status,
+    }: {
+      action: "assign" | "status";
+      id: string;
+      staffId?: string;
+      status?: string;
+    }) =>
+      action === "assign"
+        ? alterations.assign(id, staffId!)
+        : alterations.updateStatus(id, status!),
+  );
+}
+
+// ── Loyalty / store credit ─────────────────────────────────────────────────────
+
+export function useMyLoyaltyAccount() {
+  return useQuery({
+    queryKey: ["my-loyalty-account"],
+    queryFn: () => loyalty.myAccount(),
+    staleTime: 60_000,
+    retry: 1,
+    ...PERSONAL,
   });
 }
 
-export function useAdminApproveStockCount() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => adminStockCounts.approve(id),
-    onSuccess: (_data, id) => {
-      qc.invalidateQueries({ queryKey: ["admin-stock-counts"] });
-      qc.invalidateQueries({ queryKey: ["admin-stock-count", id] });
-    },
+export function useRedeemLoyaltyPoints() {
+  return useMutation2(
+    ["my-loyalty-account"],
+    (dto: Parameters<typeof loyalty.redeem>[0]) => loyalty.redeem(dto),
+  );
+}
+
+export function useMyReferralCodes() {
+  return useQuery({
+    queryKey: ["my-referral-codes"],
+    queryFn: () => loyalty.myReferralCodes(),
+    staleTime: 60_000,
+    retry: 1,
+    ...PERSONAL,
   });
 }
 
-// ── Admin: Reports ─────────────────────────────────────────────────────────────
+export function useGenerateReferralCode() {
+  return useMutation2(["my-referral-codes"], () =>
+    loyalty.generateReferralCode(),
+  );
+}
+
+export function useAdminEarnRules() {
+  return useList("admin-earn-rules", () => loyalty.listEarnRules());
+}
+
+export function useAdminCreateEarnRule() {
+  return useMutation2(
+    ["admin-earn-rules"],
+    (dto: Parameters<typeof loyalty.createEarnRule>[0]) =>
+      loyalty.createEarnRule(dto),
+  );
+}
+
+export function useAdminUpdateEarnRule() {
+  return useMutation2(
+    ["admin-earn-rules"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      loyalty.updateEarnRule(id, dto),
+  );
+}
+
+export function useLoyaltyAccountLookup(customerId: string | null) {
+  return useQuery({
+    queryKey: ["admin-loyalty-account", customerId],
+    queryFn: () => loyalty.account(customerId!),
+    enabled: Boolean(customerId),
+    retry: 1,
+    ...PERSONAL,
+  });
+}
+
+export function useStoreCreditActions() {
+  return useMutation2(
+    ["admin-loyalty-account"],
+    ({
+      action,
+      customerId,
+      dto,
+    }: {
+      action: "credit" | "redeem";
+      customerId: string;
+      dto: Record<string, unknown>;
+    }) =>
+      action === "credit"
+        ? storeCredit.credit(customerId, dto as never)
+        : storeCredit.redeem(customerId, dto as never),
+  );
+}
+
+// ── Support tickets ─────────────────────────────────────────────────────────────
+
+export function useAdminSupportTickets(params?: {
+  storeId?: string;
+  status?: string;
+}) {
+  return useQuery({
+    queryKey: ["admin-support-tickets", params],
+    queryFn: () => support.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
+export function useSupportTicket(id: string | null) {
+  return useQuery({
+    queryKey: ["support-ticket", id],
+    queryFn: () => support.get(id!),
+    enabled: Boolean(id),
+    ...PERSONAL,
+  });
+}
+
+export function useAdminUpdateSupportTicket() {
+  return useMutation2(
+    ["admin-support-tickets", "support-ticket"],
+    ({
+      id,
+      dto,
+    }: {
+      id: string;
+      dto: Parameters<typeof support.updateStatus>[1];
+    }) => support.updateStatus(id, dto),
+  );
+}
+
+export function useAdminAssignSupportTicket() {
+  return useMutation2(
+    ["admin-support-tickets", "support-ticket"],
+    ({ id, staffId }: { id: string; staffId: string }) =>
+      support.assign(id, staffId),
+  );
+}
+
+export function useCreateSupportTicket() {
+  return useMutation2(
+    ["support-ticket"],
+    (dto: Parameters<typeof support.create>[0]) => support.create(dto),
+  );
+}
+
+// ── Accounting / settlements ────────────────────────────────────────────────────
+
+export function useAdminAccountingPeriods() {
+  return useList("admin-accounting-periods", () =>
+    accounting.listPeriods(),
+  );
+}
+
+export function useAdminCreateAccountingPeriod() {
+  return useMutation2(
+    ["admin-accounting-periods"],
+    (dto: Parameters<typeof accounting.createPeriod>[0]) =>
+      accounting.createPeriod(dto),
+  );
+}
+
+export function useAdminAccountingPeriodAction() {
+  return useMutation2(
+    ["admin-accounting-periods"],
+    ({ action, id }: { action: "close" | "reopen" | "export"; id: string }) =>
+      action === "close"
+        ? accounting.closePeriod(id)
+        : action === "reopen"
+          ? accounting.reopenPeriod(id)
+          : accounting.exportPeriod(id),
+  );
+}
+
+export function useAdminExpenses() {
+  return useList("admin-expenses", () => accounting.listExpenses());
+}
+
+export function useAdminCreateExpense() {
+  return useMutation2(
+    ["admin-expenses"],
+    (dto: Parameters<typeof accounting.createExpense>[0]) =>
+      accounting.createExpense(dto),
+  );
+}
+
+export function useAdminExpenseAction() {
+  return useMutation2(
+    ["admin-expenses"],
+    ({
+      action,
+      id,
+      rejectionReason,
+    }: {
+      action: "submit" | "approve" | "reject";
+      id: string;
+      rejectionReason?: string;
+    }) =>
+      action === "submit"
+        ? accounting.submitExpense(id)
+        : action === "approve"
+          ? accounting.approveExpense(id)
+          : accounting.rejectExpense(id, rejectionReason ?? ""),
+  );
+}
+
+export function useAdminSettlements(params?: {
+  status?: string;
+  gateway?: string;
+}) {
+  return useQuery({
+    queryKey: ["admin-settlements", params],
+    queryFn: () => settlements.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
+export function useAdminResolveSettlement() {
+  return useMutation2(
+    ["admin-settlements"],
+    ({ id, notes }: { id: string; notes: string }) =>
+      settlements.resolve(id, notes),
+  );
+}
+
+// ── Reports ────────────────────────────────────────────────────────────────────
 
 export function useAdminReportRuns() {
-  return useQuery({
-    queryKey: ["admin-report-runs"],
-    queryFn: () => adminReports.list(),
-    staleTime: 10_000,
-    meta: { persist: false },
-    refetchInterval: (query) => {
-      const runs = query.state.data;
-      if (Array.isArray(runs)) {
-        const hasActive = runs.some(
-          (r) => r.status === "queued" || r.status === "running",
-        );
-        if (hasActive) return 10_000;
-      }
-      return false;
-    },
-  });
-}
-
-export function useAdminReportRun(id: string) {
-  return useQuery({
-    queryKey: ["admin-report-run", id],
-    queryFn: () => adminReports.get(id),
-    staleTime: 10_000,
-    enabled: !!id,
-    meta: { persist: false },
-  });
+  return useList("admin-report-runs", () => reports.list());
 }
 
 export function useAdminRequestReport() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: Parameters<typeof adminReports.request>[0]) =>
-      adminReports.request(dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-report-runs"] }),
+  return useMutation2(
+    ["admin-report-runs"],
+    (dto: Parameters<typeof reports.request>[0]) => reports.request(dto),
+  );
+}
+
+// ── Newsletter campaigns / segments ─────────────────────────────────────────────
+
+export function useAdminCampaigns() {
+  return useList("admin-campaigns", () => campaigns.list());
+}
+
+export function useAdminCreateCampaign() {
+  return useMutation2(
+    ["admin-campaigns"],
+    (dto: Record<string, unknown>) => campaigns.create(dto),
+  );
+}
+
+export function useAdminCampaignAction() {
+  return useMutation2(
+    ["admin-campaigns"],
+    ({
+      action,
+      id,
+    }: {
+      action: "send" | "cancel";
+      id: string;
+    }) => (action === "send" ? campaigns.send(id) : campaigns.cancel(id)),
+  );
+}
+
+export function useAdminCreateSegment() {
+  return useMutation2(
+    ["admin-campaigns"],
+    (dto: Record<string, unknown>) => segments.create(dto),
+  );
+}
+
+export function useAdminSegmentPreview() {
+  return useMutation2(
+    ["admin-campaigns"],
+    (id: string) => segments.preview(id),
+  );
+}
+
+// ── Delivery methods / zones / shipments ──────────────────────────────────────
+
+export function useDeliveryMethods() {
+  return useQuery({
+    queryKey: ["delivery-methods"],
+    queryFn: () => delivery.listMethods(),
+    staleTime: 5 * 60_000,
   });
+}
+
+export function useAdminCreateDeliveryMethod() {
+  return useMutation2(
+    ["delivery-methods"],
+    (dto: Parameters<typeof delivery.createMethod>[0]) =>
+      delivery.createMethod(dto),
+  );
+}
+
+export function useAdminUpdateDeliveryMethod() {
+  return useMutation2(
+    ["delivery-methods"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      delivery.updateMethod(id, dto),
+  );
+}
+
+export function useAdminDeleteDeliveryMethod() {
+  return useMutation2(["delivery-methods"], (id: string) =>
+    delivery.removeMethod(id),
+  );
+}
+
+export function useAdminAddDeliveryZone() {
+  return useMutation2(
+    ["delivery-methods"],
+    (dto: Parameters<typeof delivery.addZone>[0]) => delivery.addZone(dto),
+  );
+}
+
+export function useDeliveryFeeEstimate(
+  dto: {
+    deliveryMethodId: string;
+    countryCode?: string;
+    weightGrams: number;
+    orderValueMinorUnits: number;
+  } | null,
+) {
+  return useQuery({
+    queryKey: ["delivery-fee", dto],
+    queryFn: () =>
+      delivery.calculateFee({
+        deliveryMethodId: dto!.deliveryMethodId,
+        deliveryAddress: { countryCode: dto!.countryCode },
+        weightGrams: dto!.weightGrams,
+        orderValueMinorUnits: dto!.orderValueMinorUnits,
+      }),
+    enabled: Boolean(dto?.deliveryMethodId),
+    staleTime: 60_000,
+    retry: 1,
+    ...PERSONAL,
+  });
+}
+
+export function useAdminCreateShipment() {
+  return useMutation2(
+    ["admin-orders"],
+    (dto: Parameters<typeof shipments.create>[0]) => shipments.create(dto),
+  );
+}
+
+export function useAdminUpdateShipmentStatus() {
+  return useMutation2(
+    ["admin-orders"],
+    ({
+      id,
+      dto,
+    }: {
+      id: string;
+      dto: Parameters<typeof shipments.updateStatus>[1];
+    }) => shipments.updateStatus(id, dto),
+  );
+}
+
+// ── Catalogue (admin) ──────────────────────────────────────────────────────────
+
+export function useAdminStoreProducts(
+  storeId: string | null,
+  params?: { q?: string; limit?: number; skip?: number },
+) {
+  return useQuery({
+    queryKey: ["admin-store-products", storeId, params],
+    queryFn: () => catalogue.listProducts(storeId!, params),
+    enabled: Boolean(storeId),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
+export function useAdminStoreProductVariants(
+  storeId: string | null,
+  productId: string | null,
+) {
+  return useProductVariants(storeId, productId);
+}
+
+export function useAdminCreateStoreProduct() {
+  return useMutation2(
+    ["admin-store-products", "store-products"],
+    (dto: Parameters<typeof adminCatalogue.createStoreProduct>[0]) =>
+      adminCatalogue.createStoreProduct(dto),
+  );
+}
+
+export function useAdminUpdateStoreProduct() {
+  return useMutation2(
+    ["admin-store-products", "store-products"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      adminCatalogue.updateStoreProduct(id, dto),
+  );
+}
+
+export function useAdminDeleteStoreProduct() {
+  return useMutation2(
+    ["admin-store-products", "store-products"],
+    (id: string) => adminCatalogue.deleteStoreProduct(id),
+  );
+}
+
+export function useAdminCreateVariant() {
+  return useMutation2(
+    ["admin-store-products", "store-products", "store-product-variants"],
+    (dto: Parameters<typeof adminCatalogue.createVariant>[0]) =>
+      adminCatalogue.createVariant(dto),
+  );
+}
+
+export function useAdminUpdateVariant() {
+  return useMutation2(
+    ["admin-store-products", "store-product-variants"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      adminCatalogue.updateVariant(id, dto),
+  );
+}
+
+export function useAdminDeleteVariant() {
+  return useMutation2(
+    ["admin-store-products", "store-product-variants"],
+    (id: string) => adminCatalogue.deleteVariant(id),
+  );
+}
+
+export function useAdminMasterProductActions() {
+  return useMutation2(
+    ["admin-store-products", "store-products"],
+    ({
+      action,
+      dto,
+      id,
+      targetStoreId,
+    }: {
+      action: "create-master" | "update-master" | "delete-master" | "copy-to-store";
+      dto?: Record<string, unknown>;
+      id?: string;
+      targetStoreId?: string;
+    }) => {
+      switch (action) {
+        case "create-master":
+          return adminCatalogue.createMasterProduct(dto as never);
+        case "update-master":
+          return adminCatalogue.updateMasterProduct(id!, dto ?? {});
+        case "delete-master":
+          return adminCatalogue.deleteMasterProduct(id!);
+        case "copy-to-store":
+          return adminCatalogue.copyToStore(id!, targetStoreId!);
+      }
+    },
+  );
+}
+
+// ── Pricing / inventory ────────────────────────────────────────────────────────
+
+export function useAdminPriceHistory(storeId: string | null, variantId: string | null) {
+  return useQuery({
+    queryKey: ["admin-price-history", storeId, variantId],
+    queryFn: () => pricing.listPrices(storeId!, variantId!),
+    enabled: Boolean(storeId && variantId),
+    ...PERSONAL,
+  });
+}
+
+export function useAdminCreatePrice() {
+  return useMutation2(
+    ["admin-price-history", "store-product-variants", "store-products"],
+    ({
+      storeId,
+      dto,
+    }: {
+      storeId: string;
+      dto: Parameters<typeof pricing.createPrice>[1];
+    }) => pricing.createPrice(storeId, dto),
+  );
+}
+
+export function useAdminReceiveStock() {
+  return useMutation2(
+    ["admin-store-products", "store-product-variants", "admin-low-stock"],
+    ({
+      storeId,
+      dto,
+    }: {
+      storeId: string;
+      dto: Parameters<typeof inventory.receiveStock>[1];
+    }) => inventory.receiveStock(storeId, dto),
+  );
+}
+
+// ── Users / organisation ───────────────────────────────────────────────────────
+
+export function useAdminUsers(params?: {
+  role?: string;
+  status?: string;
+  limit?: number;
+}) {
+  return useQuery({
+    queryKey: ["admin-users", params],
+    queryFn: () => users.list(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
+export function useAdminCreateUser() {
+  return useMutation2(
+    ["admin-users"],
+    (dto: Parameters<typeof users.create>[0]) => users.create(dto),
+  );
+}
+
+export function useAdminAssignRoles() {
+  return useMutation2(
+    ["admin-users"],
+    ({ id, roles }: { id: string; roles: Parameters<typeof users.assignRoles>[1] }) =>
+      users.assignRoles(id, roles),
+  );
+}
+
+export function useAdminSetWholesale() {
+  return useMutation2(
+    ["admin-users"],
+    ({ id, isWholesale }: { id: string; isWholesale: boolean }) =>
+      users.setWholesale(id, isWholesale),
+  );
+}
+
+export function useAdminUserActions() {
+  return useMutation2(
+    ["admin-users"],
+    ({
+      action,
+      dto,
+    }: {
+      action: "create-company" | "update-company" | "create-country" |
+        "update-country" | "create-store" | "update-store";
+      dto: Record<string, unknown>;
+    }) =>
+      action === "create-company"
+        ? organisation.createCompany(dto)
+        : action === "update-company"
+          ? organisation.updateCompany(String(dto["id"]), dto)
+          : action === "create-country"
+            ? organisation.createCountry(dto)
+            : action === "update-country"
+              ? organisation.updateCountry(String(dto["id"]), dto)
+              : action === "create-store"
+                ? organisation.createStore(dto)
+                : organisation.updateStore(String(dto["id"]), dto),
+  );
+}
+
+export function useAdminStores(countryId: string | null) {
+  return useQuery({
+    queryKey: ["admin-stores", countryId],
+    queryFn: () => organisation.storesByCountry(countryId!),
+    enabled: Boolean(countryId),
+    staleTime: 60_000,
+    ...PERSONAL,
+  });
+}
+
+// ── Profile / consent ──────────────────────────────────────────────────────────
+
+export function useUpdateProfile() {
+  return useMutation2(["profile"], (dto: Parameters<typeof auth.updateProfile>[0]) =>
+    auth.updateProfile(dto),
+  );
+}
+
+export function useMarketingConsent() {
+  return useMutation2(["profile"], (optIn: boolean) =>
+    optIn ? notifications.optIn() : notifications.optOut(),
+  );
 }

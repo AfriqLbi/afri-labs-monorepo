@@ -1,479 +1,294 @@
-﻿import { useParams, Link } from "react-router-dom";
-import { useState } from "react";
+﻿import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { PageHeader } from "../../_components/PageHeader.tsx";
 import {
-  ArrowLeft,
-  Check,
-  X,
-  ChevronDown,
-  MapPin,
-  Package,
-  User,
-  CreditCard,
-  Truck,
-  Clock,
-} from "lucide-react";
+  ActionButton,
+  StatusPill,
+  docDate,
+  docId,
+  docMinorUnits,
+  docText,
+} from "@labi/shared/components/admin/DocTable.tsx";
+import { Card, CardContent, CardHeader, CardTitle } from "@labi/shared/components/ui/card.tsx";
+import { Input } from "@labi/shared/components/ui/input.tsx";
+import { Label } from "@labi/shared/components/ui/label.tsx";
 import {
-  useAdminOrder,
-  useAdminFulfilOrder,
-  useAdminCancelOrder,
-  useAdminUpdateProductionStage,
+  useAdminCreateShipment,
+  useAdminUpdateShipmentStatus,
+  useOrder,
+  useRefundPayment,
+  useStoreScope,
 } from "@labi/shared/hooks/use-api.ts";
-import { formatPrice } from "@labi/shared/lib/products.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
-import { toast } from "sonner";
-import type { ApiOrder } from "@labi/shared/lib/api.ts";
+import { deliveryMethodsHook } from "../../_lib/delivery-methods.ts";
 
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
-const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
-
-const STATUS_COLORS: Record<string, string> = {
-  pending_payment: "text-yellow-400 bg-yellow-400/10 border-yellow-400/20",
-  awaiting_shipping_quote:
-    "text-orange-400 bg-orange-400/10 border-orange-400/20",
-  paid: "text-blue-400 bg-blue-400/10 border-blue-400/20",
-  fulfilled: "text-emerald-400 bg-emerald-400/10 border-emerald-400/20",
-  cancelled: "text-muted-foreground bg-muted/60 border-border",
-  failed: "text-destructive bg-destructive/10 border-destructive/20",
-  abandoned: "text-muted-foreground bg-muted/60 border-border",
-  refunded: "text-muted-foreground bg-muted/60 border-border",
+type OrderLine = {
+  variantId?: string;
+  sku?: string;
+  name?: string;
+  qty?: number;
+  unitPrice?: number;
+  currency?: string;
+  attributes?: Record<string, unknown>;
 };
-
-const SHIPPING_STATUS_LABELS: Record<ApiOrder["shippingStatus"], string> = {
-  NOT_CALCULATED: "Not calculated",
-  CALCULATED: "Calculated",
-  AWAITING_QUOTE: "Awaiting quote",
-  QUOTED: "Quote ready",
-  PAID: "Paid",
-  PICKUP: "Pickup",
-  EXPIRED: "Quote expired",
-};
-
-const STAGE_OPTIONS = [
-  "cutting",
-  "sewing",
-  "quality_check",
-  "ready",
-  "delivered",
-] as const;
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-NG", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-function fmtDateTime(iso: string) {
-  return new Date(iso).toLocaleString("en-NG", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-function fmtAddr(addr: ApiOrder["shippingAddress"]) {
-  return [
-    addr.line1,
-    addr.line2,
-    addr.city,
-    addr.state,
-    addr.postcode,
-    addr.country,
-  ]
-    .filter(Boolean)
-    .join(", ");
-}
-
-// ── Section card ──────────────────────────────────────────────────────────────
-
-function Section({
-  icon,
-  title,
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="bg-card border border-border">
-      <div className="px-5 py-4 border-b border-border flex items-center gap-2">
-        <span className="text-primary">{icon}</span>
-        <p
-          className="text-[10px] tracking-[0.25em] uppercase font-semibold text-muted-foreground"
-          style={FONT_SANS}
-        >
-          {title}
-        </p>
-      </div>
-      <div className="px-5 py-4">{children}</div>
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex justify-between items-start gap-4 py-1.5 border-b border-border/50 last:border-0">
-      <span
-        className="text-xs text-muted-foreground shrink-0"
-        style={FONT_SANS}
-      >
-        {label}
-      </span>
-      <span className="text-xs text-foreground text-right" style={FONT_SANS}>
-        {value}
-      </span>
-    </div>
-  );
-}
-
-// ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AdminOrderDetailPage() {
-  const { id } = useParams<{ id: string }>();
-  const { data: order, isLoading, isError, refetch } = useAdminOrder(id ?? "");
+  const { id = "" } = useParams();
+  const { currency } = useStoreScope();
+  const order = useOrder(id);
+  const refund = useRefundPayment();
+  const createShipment = useAdminCreateShipment();
+  const updateShipmentStatus = useAdminUpdateShipmentStatus();
+  const deliveryMethods = deliveryMethodsHook();
 
-  const fulfil = useAdminFulfilOrder();
-  const cancel = useAdminCancelOrder();
-  const updateStage = useAdminUpdateProductionStage();
+  const [refundAmount, setRefundAmount] = useState("");
+  const [shipmentMethod, setShipmentMethod] = useState("");
+  const [trackingRef, setTrackingRef] = useState("");
+  const [shipmentId, setShipmentId] = useState("");
+  const [eventNote, setEventNote] = useState("");
+  const [shipmentStatus, setShipmentStatus] = useState("in_transit");
 
-  const [stageNote, setStageNote] = useState("");
-
-  if (isLoading) {
-    return (
-      <div className="p-8 flex items-center gap-3 text-muted-foreground">
-        <Spinner className="size-5" />
-        <span className="text-sm" style={FONT_SANS}>
-          Loading order…
-        </span>
-      </div>
-    );
-  }
-
-  if (isError || !order) {
-    return (
-      <div className="p-8 space-y-4">
-        <p className="text-muted-foreground text-sm" style={FONT_SANS}>
-          Order not found.
-        </p>
-        <Link
-          to="/orders"
-          className="inline-flex items-center gap-1.5 text-xs tracking-[0.15em] uppercase text-primary underline underline-offset-2"
-          style={FONT_SANS}
-        >
-          <ArrowLeft size={12} /> Back to Orders
-        </Link>
-      </div>
-    );
-  }
-
-  const sc = STATUS_COLORS[order.status] ?? "";
-
-  const handleFulfil = () => {
-    fulfil.mutate(order._id, {
-      onSuccess: () => {
-        toast.success("Order marked as fulfilled");
-        refetch();
-      },
-      onError: (e: any) => toast.error(e.message ?? "Could not fulfil order"),
-    });
-  };
-
-  const handleCancel = () => {
-    if (!window.confirm("Cancel this order? This will release reserved stock."))
-      return;
-    cancel.mutate(order._id, {
-      onSuccess: () => {
-        toast.success("Order cancelled");
-        refetch();
-      },
-      onError: (e: any) => toast.error(e.message ?? "Could not cancel order"),
-    });
-  };
-
-  const handleStageUpdate = (stage: string) => {
-    updateStage.mutate(
-      { id: order._id, stage, note: stageNote || undefined },
-      {
-        onSuccess: () => {
-          toast.success(`Stage updated to ${stage.replace(/_/g, " ")}`);
-          setStageNote("");
-          refetch();
-        },
-        onError: (e: any) => toast.error(e.message ?? "Could not update stage"),
-      },
-    );
-  };
+  const doc = (order.data ?? {}) as Record<string, unknown>;
+  const lines = (doc["lines"] as OrderLine[] | undefined) ?? [];
 
   return (
-    <div className="p-8 space-y-8 max-w-full">
-      {/* ── Header ── */}
-      <div>
-        <Link
-          to="/orders"
-          className="inline-flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase text-muted-foreground hover:text-primary transition-colors mb-5"
-          style={FONT_SANS}
-        >
-          <ArrowLeft size={11} /> All Orders
-        </Link>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p
-              className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1"
-              style={FONT_SANS}
-            >
-              Admin — Order Detail
-            </p>
-            <h1
-              className="text-3xl font-light text-foreground"
-              style={FONT_SERIF}
-            >
-              {order.orderNumber}
-            </h1>
-            <p className="text-muted-foreground text-sm mt-1" style={FONT_SANS}>
-              Placed {fmtDate(order.createdAt)}
-              {order.paidAt ? ` · Paid ${fmtDateTime(order.paidAt)}` : ""}
-            </p>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <span
-              className={`text-[10px] tracking-[0.15em] uppercase px-3 py-1 border font-semibold ${sc}`}
-              style={FONT_SANS}
-            >
-              {order.status.replace(/_/g, " ")}
-            </span>
-            {/* Customer-facing tracking link */}
-            <a
-              href={`/orders/${order._id}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground hover:text-primary transition-colors underline underline-offset-2"
-              style={FONT_SANS}
-            >
-              Customer view ↗
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Actions ── */}
-      <div className="flex gap-3 flex-wrap">
-        {order.status === "paid" && (
-          <button
-            onClick={handleFulfil}
-            disabled={fulfil.isPending}
-            className="flex items-center gap-1.5 bg-primary text-primary-foreground px-4 py-2.5 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
-            style={FONT_SANS}
+    <div className="p-6 space-y-6">
+      <PageHeader
+        title={`Order ${docText(doc, "orderNumber")}`}
+        description={`Placed ${docDate(doc, "createdAt")} · channel ${docText(doc, "channel")}`}
+        action={
+          <Link
+            to="/orders"
+            className="text-[10px] uppercase tracking-[0.15em] text-primary hover:underline"
           >
-            <Check size={13} /> Mark Fulfilled
-          </button>
-        )}
-        {["paid", "pending_payment", "awaiting_shipping_quote"].includes(
-          order.status,
-        ) && (
-          <button
-            onClick={handleCancel}
-            disabled={cancel.isPending}
-            className="flex items-center gap-1.5 border border-destructive/40 text-destructive px-4 py-2.5 text-xs tracking-[0.15em] uppercase hover:bg-destructive/10 transition-colors cursor-pointer disabled:opacity-60"
-            style={FONT_SANS}
-          >
-            <X size={13} /> Cancel Order
-          </button>
-        )}
-      </div>
+            Back
+          </Link>
+        }
+      />
 
-      <div className="grid lg:grid-cols-[1fr_340px] gap-6">
-        {/* ── Left column ── */}
-        <div className="space-y-6">
-          {/* Line items */}
-          <Section icon={<Package size={14} />} title="Items">
-            <div className="divide-y divide-border/50">
-              {order.items.map((item, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"
-                >
-                  {item.image && (
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      className="w-12 h-16 object-cover shrink-0 bg-muted"
+      {order.isLoading && <p className="text-xs">Loading order…</p>}
+      {order.error && (
+        <p className="text-xs text-destructive">
+          Could not load this order:{" "}
+          {order.error instanceof Error ? order.error.message : "unknown error"}
+        </p>
+      )}
+
+      {order.data && (
+        <>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+                  Status
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <StatusPill value={doc["status"]} />
+                <p className="text-xs text-muted-foreground">
+                  Total{" "}
+                  {docMinorUnits(doc, "total", String(doc["currency"] ?? currency))}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Subtotal{" "}
+                  {docMinorUnits(doc, "subtotal", String(doc["currency"] ?? currency))}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Delivery fee{" "}
+                  {docMinorUnits(doc, "deliveryFee", String(doc["currency"] ?? currency))}
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+                  Customer
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1 text-xs">
+                <p>Customer id: {docText(doc, "customerId")}</p>
+                <p>Guest email: {docText(doc, "guestEmail")}</p>
+                <p>
+                  Delivery method:{" "}
+                  {docText(doc, "deliveryMethod")}
+                </p>
+                <p>Notes: {docText(doc, "notes")}</p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+                  Fulfilment
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                <p>Fulfilling store: {docText(doc, "fulfillingStoreId")}</p>
+                <p>Delivered at: {docDate(doc, "deliveredAt")}</p>
+                <div className="space-y-2 pt-2">
+                  <Label className="text-[10px] uppercase tracking-[0.15em]">
+                    Refund (minor units)
+                  </Label>
+                  <div className="flex gap-2">
+                    <Input
+                      className="h-8 text-xs"
+                      value={refundAmount}
+                      onChange={(e) => setRefundAmount(e.target.value)}
+                      placeholder="e.g. 250000"
                     />
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <p
-                      className="text-sm text-foreground truncate"
-                      style={FONT_SANS}
-                    >
-                      {item.title}
-                    </p>
-                    <p
-                      className="text-xs text-muted-foreground mt-0.5"
-                      style={FONT_SANS}
-                    >
-                      SKU: {item.sku} · Qty: {item.qty}
-                      {item.size ? ` · Size: ${item.size}` : ""}
-                    </p>
+                    <ActionButton
+                      label={refund.isPending ? "Refunding…" : "Refund"}
+                      disabled={!refundAmount || refund.isPending}
+                      onClick={() =>
+                        refund.mutate({
+                          id,
+                          amountMinorUnits: Number(refundAmount),
+                        })
+                      }
+                    />
                   </div>
-                  <p
-                    className="text-sm font-semibold text-primary shrink-0"
-                    style={FONT_SANS}
-                  >
-                    {formatPrice(item.unitPrice * item.qty)}
-                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+                Lines
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1">
+              {lines.length === 0 && (
+                <p className="text-xs text-muted-foreground">No line data.</p>
+              )}
+              {lines.map((line, i) => (
+                <div
+                  key={String(line.variantId ?? i)}
+                  className="flex justify-between text-xs border-b border-border pb-1"
+                >
+                  <span>
+                    {line.name ?? line.sku ?? line.variantId} × {line.qty ?? 1}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {((line.unitPrice ?? 0) / 100).toLocaleString()}{" "}
+                    {line.currency ?? ""}
+                  </span>
                 </div>
               ))}
-            </div>
-          </Section>
+            </CardContent>
+          </Card>
 
-          {/* Production stage (paid orders only) */}
-          {(order.status === "paid" || order.status === "fulfilled") && (
-            <Section icon={<Clock size={14} />} title="Production Stage">
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="relative">
-                    <select
-                      defaultValue={order.productionStage ?? ""}
-                      onChange={(e) => handleStageUpdate(e.target.value)}
-                      disabled={
-                        updateStage.isPending || order.status === "fulfilled"
-                      }
-                      className="checkout-input text-xs py-2 appearance-none pr-8 w-48"
-                    >
-                      <option value="" disabled>
-                        Set stage…
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+                Shipment
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1">
+                  <Label className="text-[10px] uppercase tracking-[0.15em]">
+                    Delivery method
+                  </Label>
+                  <select
+                    className="h-8 text-xs border border-border rounded px-2 bg-background"
+                    value={shipmentMethod}
+                    onChange={(e) => setShipmentMethod(e.target.value)}
+                  >
+                    <option value="">Select method…</option>
+                    {(deliveryMethods.data ?? []).map((m: Record<string, unknown>) => (
+                      <option key={docId(m)} value={docId(m)}>
+                        {String(m.name ?? docId(m))}
                       </option>
-                      {STAGE_OPTIONS.map((s) => (
-                        <option key={s} value={s}>
-                          {s.replace(/_/g, " ")}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={12}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
-                    />
-                  </div>
-                  {updateStage.isPending && (
-                    <Spinner className="size-4 text-primary" />
-                  )}
+                    ))}
+                  </select>
                 </div>
-                <input
-                  type="text"
-                  value={stageNote}
-                  onChange={(e) => setStageNote(e.target.value)}
-                  placeholder="Optional stage note…"
-                  className="checkout-input text-xs w-full"
-                  disabled={order.status === "fulfilled"}
+                <div className="space-y-1">
+                  <Label className="text-[10px] uppercase tracking-[0.15em]">
+                    Tracking ref
+                  </Label>
+                  <Input
+                    className="h-8 text-xs w-44"
+                    value={trackingRef}
+                    onChange={(e) => setTrackingRef(e.target.value)}
+                  />
+                </div>
+                <ActionButton
+                  label={createShipment.isPending ? "Creating…" : "Create shipment"}
+                  disabled={!shipmentMethod || createShipment.isPending}
+                  onClick={() =>
+                    createShipment.mutate({
+                      orderId: id,
+                      deliveryMethodId: shipmentMethod,
+                      trackingReference: trackingRef || null,
+                    })
+                  }
                 />
               </div>
-            </Section>
-          )}
 
-          {/* Shipping address */}
-          <Section icon={<MapPin size={14} />} title="Shipping Address">
-            <p
-              className="text-sm text-foreground leading-relaxed"
-              style={FONT_SANS}
-            >
-              {order.shippingAddress.fullName}
-              <br />
-              {fmtAddr(order.shippingAddress)}
-              <br />
-              {order.shippingAddress.phone}
-            </p>
-          </Section>
-        </div>
-
-        {/* ── Right column ── */}
-        <div className="space-y-6">
-          {/* Customer */}
-          <Section icon={<User size={14} />} title="Customer">
-            <Row label="Name" value={order.customerName ?? "—"} />
-            <Row label="Email" value={order.customerEmail ?? "—"} />
-            <Row
-              label="Account"
-              value={order.customerId ? "Registered" : "Guest"}
-            />
-          </Section>
-
-          {/* Financials */}
-          <Section icon={<CreditCard size={14} />} title="Payment">
-            <Row label="Subtotal" value={formatPrice(order.subtotal)} />
-            {order.discountAmount > 0 && (
-              <Row
-                label="Discount"
-                value={`− ${formatPrice(order.discountAmount)}`}
-              />
-            )}
-            {order.shippingFee > 0 && (
-              <Row label="Shipping" value={formatPrice(order.shippingFee)} />
-            )}
-            <Row
-              label="Total (NGN)"
-              value={
-                <span className="font-semibold text-primary">
-                  {formatPrice(order.total)}
-                </span>
-              }
-            />
-            {order.chargeCurrency !== "NGN" && order.chargeTotal != null && (
-              <Row
-                label={`Charged (${order.chargeCurrency})`}
-                value={`${order.chargeCurrency} ${(order.chargeTotal / 100).toLocaleString()}`}
-              />
-            )}
-            {order.promoCode && (
-              <Row label="Promo code" value={order.promoCode} />
-            )}
-            <Row label="Provider" value={order.paymentProvider} />
-            <Row
-              label="Reference"
-              value={
-                <span className="font-mono text-[11px] break-all">
-                  {order.paymentReference}
-                </span>
-              }
-            />
-          </Section>
-
-          {/* Shipping */}
-          <Section icon={<Truck size={14} />} title="Shipping">
-            <Row
-              label="Status"
-              value={SHIPPING_STATUS_LABELS[order.shippingStatus]}
-            />
-            <Row label="Zone" value={order.shippingZoneName ?? "—"} />
-            <Row
-              label="Fee"
-              value={order.shippingFee ? formatPrice(order.shippingFee) : "—"}
-            />
-            <Row label="Source" value={order.shippingFeeSource ?? "—"} />
-            {order.shippingQuote?.validUntil && (
-              <Row
-                label="Quote expires"
-                value={fmtDateTime(order.shippingQuote.validUntil)}
-              />
-            )}
-          </Section>
-
-          {/* Timestamps */}
-          <Section icon={<Clock size={14} />} title="Timestamps">
-            <Row label="Created" value={fmtDateTime(order.createdAt)} />
-            {order.paidAt && (
-              <Row label="Paid" value={fmtDateTime(order.paidAt)} />
-            )}
-            {order.fulfilledAt && (
-              <Row label="Fulfilled" value={fmtDateTime(order.fulfilledAt)} />
-            )}
-          </Section>
-        </div>
-      </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="space-y-1">
+                  <Label className="text-[10px] uppercase tracking-[0.15em]">
+                    Shipment status
+                  </Label>
+                  <select
+                    className="h-8 text-xs border border-border rounded px-2 bg-background"
+                    value={shipmentStatus}
+                    onChange={(e) => setShipmentStatus(e.target.value)}
+                  >
+                    {["pending", "in_transit", "delivered", "failed"].map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] uppercase tracking-[0.15em]">
+                    Event description
+                  </Label>
+                  <Input
+                    className="h-8 text-xs w-56"
+                    value={eventNote}
+                    onChange={(e) => setEventNote(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] uppercase tracking-[0.15em]">
+                    Shipment id
+                  </Label>
+                  <Input
+                    className="h-8 text-xs w-56"
+                    value={shipmentId}
+                    onChange={(e) => setShipmentId(e.target.value)}
+                    placeholder="From delivery screen"
+                  />
+                </div>
+                <ActionButton
+                  label={
+                    updateShipmentStatus.isPending ? "Updating…" : "Add event"
+                  }
+                  disabled={!shipmentId || updateShipmentStatus.isPending}
+                  onClick={() =>
+                    updateShipmentStatus.mutate({
+                      id: shipmentId,
+                      dto: {
+                        status: shipmentStatus,
+                        eventDescription: eventNote || undefined,
+                      },
+                    })
+                  }
+                />
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                Shipment status updates call PATCH /shipments/:id/status with the
+                shipment id from the delivery screen.
+              </p>
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

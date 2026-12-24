@@ -79,7 +79,7 @@ export function QueryClientProvider({
       persistOptions={{
         persister,
         maxAge: PERSIST_MAX_AGE,
-        buster: import.meta.env.VITE_CACHE_BUSTER ?? "v1",
+        buster: import.meta.env.VITE_CACHE_BUSTER ?? "v2",
         dehydrateOptions: {
           shouldDehydrateQuery: shouldPersist,
         },

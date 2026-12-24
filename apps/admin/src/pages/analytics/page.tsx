@@ -1,334 +1,191 @@
-﻿import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-  type TooltipContentProps,
-} from "recharts";
+﻿import { useState } from "react";
+import { PageHeader } from "../_components/PageHeader.tsx";
+import { ScopeBar } from "@labi/shared/components/admin/ScopeBar.tsx";
 import {
-  useAdminMetrics,
-  useAdminRevenueSeries,
-  useAdminCategoryMix,
-  useAdminTopProducts,
-  useAdminLowStock,
+  ActionButton,
+  DocTable,
+  StatusPill,
+  docDate,
+  docId,
+  docText,
+} from "@labi/shared/components/admin/DocTable.tsx";
+import { Card, CardContent, CardHeader, CardTitle } from "@labi/shared/components/ui/card.tsx";
+import { Input } from "@labi/shared/components/ui/input.tsx";
+import { Label } from "@labi/shared/components/ui/label.tsx";
+import {
+  useAdminReportRuns,
+  useAdminRequestReport,
+  useStoreScope,
 } from "@labi/shared/hooks/use-api.ts";
-import { KpiGridSkeleton, Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
-import { formatPrice } from "@labi/shared/lib/products.ts";
 
-// ── Custom Tooltip ─────────────────────────────────────────────────────────────
-// Typed correctly for Recharts v3 to avoid runtime errors from ValueType casts.
+const REPORT_TYPES = [
+  "sales_summary",
+  "inventory_valuation",
+  "expenses",
+  "loyalty_liability",
+  "store_credit_liability",
+];
 
-function RevenueTooltip({ active, payload, label }: TooltipContentProps) {
-  if (!active || !payload?.length) return null;
-  const value = payload[0]?.value;
-  const ngn =
-    typeof value === "number" ? formatPrice(value) : String(value ?? "");
-  return (
-    <div
-      style={{
-        background: "#1a1a1a",
-        border: "1px solid #333",
-        padding: "8px 12px",
-        fontFamily: "Montserrat, sans-serif",
-        fontSize: 11,
-        color: "#f5f5f5",
-      }}
-    >
-      <p style={{ marginBottom: 4, color: "#888" }}>{label}</p>
-      <p style={{ color: "#FED700", fontWeight: 600 }}>{ngn}</p>
-    </div>
-  );
-}
-
-function PieTooltip({ active, payload }: TooltipContentProps) {
-  if (!active || !payload?.length) return null;
-  const entry = payload[0];
-  return (
-    <div
-      style={{
-        background: "#1a1a1a",
-        border: "1px solid #333",
-        padding: "8px 12px",
-        fontFamily: "Montserrat, sans-serif",
-        fontSize: 11,
-        color: "#f5f5f5",
-      }}
-    >
-      <p style={{ color: "#888", marginBottom: 2 }}>{entry?.name}</p>
-      <p style={{ color: "#FED700", fontWeight: 600 }}>{entry?.value}%</p>
-    </div>
-  );
-}
-
-const PIE_COLORS = ["#FED700", "#52480D", "#8a7a18", "#3d3209"];
-
-// ── Page ───────────────────────────────────────────────────────────────────────
-
+/** Analytics screen — backend-v2's reports module (async report runs). */
 export default function AdminAnalyticsPage() {
-  const { data: metrics, isLoading: mL } = useAdminMetrics();
-  const { data: series, isLoading: sL } = useAdminRevenueSeries(6);
-  const { data: catMix, isLoading: cL } = useAdminCategoryMix();
-  const { data: topProds, isLoading: tL } = useAdminTopProducts();
-  const { data: lowStock, isLoading: lL } = useAdminLowStock();
+  const { storeId, countryId } = useStoreScope();
+  const runs = useAdminReportRuns();
+  const request = useAdminRequestReport();
 
-  const loading = mL || sL || cL || tL || lL;
+  const [reportType, setReportType] = useState(REPORT_TYPES[0]);
+  const [scopeType, setScopeType] = useState<"store" | "country" | "company">(
+    "store",
+  );
+  const [scopeId, setScopeId] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
-  // Chart data — empty arrays while API is loading
-  const chartData = series ?? [];
-  const pieData = catMix ?? [];
+  const effectiveScopeId =
+    scopeId ||
+    (scopeType === "store"
+      ? (storeId ?? "")
+      : scopeType === "country"
+        ? (countryId ?? "")
+        : "");
 
   return (
-    <div className="p-8 space-y-10">
-      {/* Page header */}
-      <div>
-        <p
-          className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1"
-          style={{ fontFamily: "'Montserrat', sans-serif" }}
-        >
-          Admin
-        </p>
-        <h1
-          className="text-3xl font-light text-foreground"
-          style={{ fontFamily: "'Cormorant Garamond', serif" }}
-        >
-          Analytics
-        </h1>
-      </div>
+    <div className="p-6 space-y-6">
+      <PageHeader
+        title="Reports"
+        description="Queue backend report runs and watch their status and download links."
+      />
+      <ScopeBar />
 
-      {loading && <KpiGridSkeleton count={4} />}
-
-      {/* KPI cards — always in NGN (admin canonical view) */}
-      {!loading && metrics && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            {
-              label: "Total Revenue",
-              value: formatPrice(metrics.totalRevenue),
-            },
-            { label: "Total Orders", value: String(metrics.totalOrders) },
-            {
-              label: "Avg. Order Value",
-              value: formatPrice(metrics.avgOrderValue),
-            },
-            { label: "Pending Orders", value: String(metrics.pendingOrders) },
-          ].map((k) => (
-            <div key={k.label} className="bg-card border border-border p-5">
-              <p
-                className="text-2xl font-semibold text-primary"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                {k.value}
-              </p>
-              <p
-                className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground mt-1"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                {k.label}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="grid lg:grid-cols-2 gap-8">
-        {/* Revenue bar chart */}
-        <div className="bg-card border border-border p-6">
-          <p
-            className="text-[10px] tracking-[0.3em] uppercase text-primary mb-5 font-semibold"
-            style={{ fontFamily: "'Montserrat', sans-serif" }}
-          >
-            Monthly Revenue
-          </p>
-          {sL ? (
-            <div className="flex items-end gap-2 h-[200px]">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton
-                  key={i}
-                  className="flex-1"
-                  style={{ height: `${35 + ((i * 11) % 65)}%` }}
-                />
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+            Request report
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">Type</Label>
+            <select
+              className="h-8 text-xs border border-border rounded px-2 bg-background"
+              value={reportType}
+              onChange={(e) => setReportType(e.target.value)}
+            >
+              {REPORT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
               ))}
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={chartData} barSize={26}>
-                <XAxis
-                  dataKey="month"
-                  tick={{
-                    fill: "#888",
-                    fontSize: 10,
-                    fontFamily: "Montserrat, sans-serif",
-                  }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "#888", fontSize: 10 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v: number) =>
-                    v >= 1_000_000
-                      ? `₦${(v / 1_000_000).toFixed(1)}M`
-                      : v >= 1_000
-                        ? `₦${(v / 1_000).toFixed(0)}k`
-                        : `₦${v}`
-                  }
-                />
-                <Tooltip
-                  content={(props) => <RevenueTooltip {...props} />}
-                  cursor={{ fill: "rgba(255,255,255,0.04)" }}
-                />
-                <Bar dataKey="revenue" radius={0} isAnimationActive={false}>
-                  {chartData.map((_entry, i) => (
-                    <Cell
-                      key={`bar-cell-${i}`}
-                      fill={i === chartData.length - 1 ? "#FED700" : "#52480D"}
-                    />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
-
-        {/* Category pie */}
-        <div className="bg-card border border-border p-6">
-          <p
-            className="text-[10px] tracking-[0.3em] uppercase text-primary mb-5 font-semibold"
-            style={{ fontFamily: "'Montserrat', sans-serif" }}
-          >
-            Revenue by Category
-          </p>
-          <ResponsiveContainer width="100%" height={200}>
-            <PieChart>
-              <Pie
-                data={pieData}
-                dataKey="value"
-                nameKey="name"
-                cx="50%"
-                cy="50%"
-                innerRadius={50}
-                outerRadius={80}
-                paddingAngle={2}
-                isAnimationActive={false}
-              >
-                {pieData.map((_entry, i) => (
-                  <Cell
-                    key={`pie-cell-${i}`}
-                    fill={PIE_COLORS[i % PIE_COLORS.length]}
-                  />
-                ))}
-              </Pie>
-              <Tooltip content={PieTooltip} />
-              <Legend
-                formatter={(value: string) => (
-                  <span
-                    style={{
-                      fontFamily: "Montserrat, sans-serif",
-                      fontSize: 10,
-                      color: "#888",
-                    }}
-                  >
-                    {value}
-                  </span>
-                )}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">Scope</Label>
+            <select
+              className="h-8 text-xs border border-border rounded px-2 bg-background"
+              value={scopeType}
+              onChange={(e) =>
+                setScopeType(e.target.value as "store" | "country" | "company")
+              }
+            >
+              {["store", "country", "company"].map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">
+              Scope id (optional)
+            </Label>
+            <Input
+              className="h-8 text-xs"
+              value={scopeId}
+              onChange={(e) => setScopeId(e.target.value)}
+              placeholder={effectiveScopeId || "scope id"}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">From</Label>
+            <Input
+              type="date"
+              className="h-8 text-xs"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">To</Label>
+            <div className="flex gap-2">
+              <Input
+                type="date"
+                className="h-8 text-xs"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
               />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
+            </div>
+          </div>
+          <div className="lg:col-span-5">
+            <ActionButton
+              label={request.isPending ? "Queueing…" : "Request report"}
+              disabled={request.isPending || !effectiveScopeId || !dateFrom || !dateTo}
+              onClick={() =>
+                request.mutate({
+                  reportType,
+                  scopeType,
+                  scopeId: effectiveScopeId,
+                  dateFrom: new Date(dateFrom).toISOString(),
+                  dateTo: new Date(dateTo).toISOString(),
+                })
+              }
+            />
+          </div>
+        </CardContent>
+      </Card>
 
-      {/* Top products */}
-      {topProds && topProds.length > 0 && (
-        <div className="bg-card border border-border">
-          <div className="px-6 py-4 border-b border-border">
-            <p
-              className="text-[10px] tracking-[0.3em] uppercase text-primary font-semibold"
-              style={{ fontFamily: "'Montserrat', sans-serif" }}
-            >
-              Top Products by Revenue
-            </p>
-          </div>
-          <div className="divide-y divide-border">
-            {topProds.slice(0, 5).map((p, i) => (
-              <div
-                key={p.productId}
-                className="px-6 py-3 flex items-center justify-between gap-4"
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className="text-[10px] text-muted-foreground w-4"
-                    style={{ fontFamily: "'Montserrat', sans-serif" }}
-                  >
-                    {i + 1}
-                  </span>
-                  <p
-                    className="text-sm font-light text-foreground"
-                    style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                  >
-                    {p.title}
-                  </p>
-                </div>
-                <div className="flex items-center gap-4 shrink-0">
-                  <span
-                    className="text-[10px] text-muted-foreground"
-                    style={{ fontFamily: "'Montserrat', sans-serif" }}
-                  >
-                    {p.units} units
-                  </span>
-                  <span
-                    className="text-sm font-semibold text-primary"
-                    style={{ fontFamily: "'Montserrat', sans-serif" }}
-                  >
-                    {formatPrice(p.revenue)}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Low stock */}
-      {lowStock && lowStock.length > 0 && (
-        <div className="bg-card border border-border">
-          <div className="px-6 py-4 border-b border-border">
-            <p
-              className="text-[10px] tracking-[0.3em] uppercase text-destructive font-semibold"
-              style={{ fontFamily: "'Montserrat', sans-serif" }}
-            >
-              Low Stock Alerts
-            </p>
-          </div>
-          <div className="divide-y divide-border">
-            {lowStock.map((p) => (
-              <div
-                key={p._id}
-                className="px-6 py-3 flex items-center justify-between gap-4"
-              >
-                <p
-                  className="text-sm font-light text-foreground"
-                  style={{ fontFamily: "'Cormorant Garamond', serif" }}
+      <DocTable
+        loading={runs.isLoading}
+        rows={runs.data ?? []}
+        columns={[
+          { key: "reportType", label: "Type" },
+          {
+            key: "scope",
+            label: "Scope",
+            render: (doc) =>
+              `${docText(doc, "scopeType")} · ${String(doc.scopeId ?? "").slice(-6)}`,
+          },
+          {
+            key: "status",
+            label: "Status",
+            render: (doc) => <StatusPill value={doc.status} />,
+          },
+          {
+            key: "downloadUrl",
+            label: "Download",
+            render: (doc) =>
+              doc.downloadUrl ? (
+                <a
+                  className="text-primary hover:underline"
+                  href={String(doc.downloadUrl)}
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  {p.title}
-                </p>
-                <span
-                  className="text-xs text-destructive font-semibold"
-                  style={{ fontFamily: "'Montserrat', sans-serif" }}
-                >
-                  {p.stock - p.reserved} available
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+                  Open
+                </a>
+              ) : (
+                "—"
+              ),
+          },
+          {
+            key: "createdAt",
+            label: "Requested",
+            render: (doc) => docDate(doc, "createdAt"),
+          },
+        ]}
+        actions={(doc) => (
+          <span className="text-[10px] text-muted-foreground">{docId(doc).slice(-6)}</span>
+        )}
+        empty="No report runs yet."
+      />
     </div>
   );
 }
