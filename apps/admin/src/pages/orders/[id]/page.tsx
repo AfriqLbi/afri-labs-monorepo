@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@labi/shared/component
 import { Input } from "@labi/shared/components/ui/input.tsx";
 import { Label } from "@labi/shared/components/ui/label.tsx";
 import {
+  useAdminAddShipmentEvent,
   useAdminCreateShipment,
   useAdminUpdateShipmentStatus,
   useOrder,
@@ -38,6 +39,7 @@ export default function AdminOrderDetailPage() {
   const refund = useRefundPayment();
   const createShipment = useAdminCreateShipment();
   const updateShipmentStatus = useAdminUpdateShipmentStatus();
+  const addShipmentEvent = useAdminAddShipmentEvent();
   const deliveryMethods = deliveryMethodsHook();
 
   const [refundAmount, setRefundAmount] = useState("");
@@ -265,25 +267,40 @@ export default function AdminOrderDetailPage() {
                     placeholder="From delivery screen"
                   />
                 </div>
-                <ActionButton
-                  label={
-                    updateShipmentStatus.isPending ? "Updating…" : "Add event"
-                  }
-                  disabled={!shipmentId || updateShipmentStatus.isPending}
-                  onClick={() =>
-                    updateShipmentStatus.mutate({
-                      id: shipmentId,
-                      dto: {
-                        status: shipmentStatus,
-                        eventDescription: eventNote || undefined,
-                      },
-                    })
-                  }
-                />
+                <div className="flex items-end gap-2">
+                  <ActionButton
+                    label={
+                      addShipmentEvent.isPending ? "Appending…" : "Add event"
+                    }
+                    disabled={!shipmentId || !eventNote}
+                    onClick={() =>
+                      addShipmentEvent.mutate({
+                        id: shipmentId,
+                        dto: {
+                          status: shipmentStatus,
+                          description: eventNote,
+                          timestamp: new Date().toISOString(),
+                        },
+                      })
+                    }
+                  />
+                  <ActionButton
+                    label={
+                      updateShipmentStatus.isPending ? "Updating…" : "Set status"
+                    }
+                    disabled={!shipmentId || updateShipmentStatus.isPending}
+                    onClick={() =>
+                      updateShipmentStatus.mutate({
+                        id: shipmentId,
+                        dto: { status: shipmentStatus },
+                      })
+                    }
+                  />
+                </div>
               </div>
               <p className="text-[10px] text-muted-foreground">
-                Shipment status updates call PATCH /shipments/:id/status with the
-                shipment id from the delivery screen.
+                Events append a tracking entry (POST /shipments/:id/events);
+                "Set status" advances the shipment itself.
               </p>
             </CardContent>
           </Card>

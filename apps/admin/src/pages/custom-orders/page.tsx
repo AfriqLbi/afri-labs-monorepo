@@ -22,6 +22,7 @@ import {
   useAdminCustomRequestQuotes,
   useAdminCustomRequests,
   useAdminSendQuote,
+  useAdminUpdateCustomRequest,
   useStoreScope,
 } from "@labi/shared/hooks/use-api.ts";
 
@@ -34,6 +35,11 @@ export default function AdminCustomOrdersPage() {
   const cancel = useAdminCancelCustomRequest();
   const createQuote = useAdminCreateQuote();
   const sendQuote = useAdminSendQuote();
+  const updateRequest = useAdminUpdateCustomRequest();
+
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editNotes, setEditNotes] = useState("");
 
   const [selected, setSelected] = useState<string | null>(null);
   const quotes = useAdminCustomRequestQuotes(selected);
@@ -108,6 +114,58 @@ export default function AdminCustomOrdersPage() {
         )}
         empty="No custom requests for this store yet."
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+            Update request (PATCH /custom-requests/:id)
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">
+              Request id
+            </Label>
+            <Input
+              className="h-8 text-xs"
+              value={selected ?? ""}
+              onChange={(e) => setSelected(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">Title</Label>
+            <Input className="h-8 text-xs" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">Description</Label>
+            <Input
+              className="h-8 text-xs"
+              value={editDescription}
+              onChange={(e) => setEditDescription(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-[10px] uppercase tracking-[0.15em]">Notes</Label>
+            <Input className="h-8 text-xs" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+          </div>
+          <div className="lg:col-span-4">
+            <ActionButton
+              label={updateRequest.isPending ? "Saving…" : "Save request"}
+              disabled={!selected || updateRequest.isPending}
+              onClick={() =>
+                updateRequest.mutate({
+                  id: selected!,
+                  dto: {
+                    title: editTitle || undefined,
+                    description: editDescription || undefined,
+                    notes: editNotes || undefined,
+                  },
+                })
+              }
+            />
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

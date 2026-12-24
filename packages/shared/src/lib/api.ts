@@ -2101,6 +2101,36 @@ export const notifications = {
   },
 };
 
+// ── Health ─────────────────────────────────────────────────────────────────────
+
+export type HealthStatus = {
+  status?: string;
+  uptime?: number;
+  checks?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
+export const health = {
+  /** Public liveness probe — unprefixed GET /health. */
+  check() {
+    return fetch(`${API_ORIGIN}/health`, { headers: { accept: "application/json" } })
+      .then(async (res) => (await res.json().catch(() => ({}))) as HealthStatus)
+      .catch(() => ({ status: "unreachable" }) as HealthStatus);
+  },
+  /** Public readiness probe — GET /health/ready (DB + Redis gates). */
+  ready() {
+    return fetch(`${API_ORIGIN}/health/ready`, {
+      headers: { accept: "application/json" },
+    })
+      .then(async (res) => ({
+        ok: res.ok,
+        status: res.status,
+        body: (await res.json().catch(() => ({}))) as HealthStatus,
+      }))
+      .catch(() => ({ ok: false, status: 0, body: {} as HealthStatus }));
+  },
+};
+
 // ── Delivery methods, zones, shipments ─────────────────────────────────────────
 
 export const delivery = {
@@ -2192,6 +2222,17 @@ export const shipments = {
     proofOfDelivery?: string | null;
   }) {
     return request<OrgDoc>("PATCH", `/shipments/${id}/status`, dto, {
+      context: "admin",
+    });
+  },
+  /** Append a tracking event without advancing shipment status. */
+  addEvent(id: string, dto: {
+    status: string;
+    description: string;
+    timestamp: string;
+    location?: string | null;
+  }) {
+    return request<OrgDoc>("POST", `/shipments/${id}/events`, dto, {
       context: "admin",
     });
   },

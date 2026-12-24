@@ -16,6 +16,7 @@ import {
   delivery,
   giftCards,
   groupOrders,
+  health,
   inventory,
   lookbooks,
   loyalty,
@@ -263,6 +264,14 @@ export function useAdminAssignCustomRequest() {
 export function useAdminCancelCustomRequest() {
   return useMutation2(["admin-custom-requests"], (id: string) =>
     customRequests.cancel(id),
+  );
+}
+
+export function useAdminUpdateCustomRequest() {
+  return useMutation2(
+    ["admin-custom-requests", "admin-custom-request"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      customRequests.update(id, dto),
   );
 }
 
@@ -1154,6 +1163,19 @@ export function useAdminUpdateShipmentStatus() {
   );
 }
 
+export function useAdminAddShipmentEvent() {
+  return useMutation2(
+    ["admin-orders"],
+    ({
+      id,
+      dto,
+    }: {
+      id: string;
+      dto: Parameters<typeof shipments.addEvent>[1];
+    }) => shipments.addEvent(id, dto),
+  );
+}
+
 // ── Catalogue (admin) ──────────────────────────────────────────────────────────
 
 export function useAdminStoreProducts(
@@ -1358,6 +1380,27 @@ export function useAdminStores(countryId: string | null) {
     staleTime: 60_000,
     ...PERSONAL,
   });
+}
+
+// ── Backend health ─────────────────────────────────────────────────────────────
+
+/** Polls the backend-v2 liveness and readiness probes for status chips. */
+export function useBackendHealth() {
+  const liveness = useQuery({
+    queryKey: ["backend-health"],
+    queryFn: () => health.check(),
+    refetchInterval: 60_000,
+    retry: 1,
+    meta: { persist: false },
+  });
+  const readiness = useQuery({
+    queryKey: ["backend-health-ready"],
+    queryFn: () => health.ready(),
+    refetchInterval: 60_000,
+    retry: 1,
+    meta: { persist: false },
+  });
+  return { liveness, readiness };
 }
 
 // ── Profile / consent ──────────────────────────────────────────────────────────

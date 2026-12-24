@@ -59,8 +59,9 @@ function PageFallback() {
   );
 }
 
-/** Route tree reused for country-prefixed and un-prefixed paths. */
-function StorefrontRoutes() {
+/** Shared storefront route list, returned as a fragment so both the
+ * country-prefixed and un-prefixed branches render literal <Route> children. */
+function storefrontRoutes() {
   return (
     <>
       <Route index element={<Index />} />
@@ -107,18 +108,11 @@ export default function App() {
         <ScrollToTop />
         <Suspense fallback={<PageFallback />}>
           <Routes>
-            {/* ── Root landing (bare /) ── */}
-            <Route path="/" element={<Index />} />
-
-            {/* ── Country-scoped storefront ── */}
-            <Route path="/:country">
-              <StorefrontRoutes />
-            </Route>
+            {/* ── Country-scoped storefront (/:country/…) ── */}
+            <Route path="/:country">{storefrontRoutes()}</Route>
 
             {/* ── Un-prefixed storefront routes ── */}
-            <Route path="/">
-              <StorefrontRoutes />
-            </Route>
+            <Route path="/">{storefrontRoutes()}</Route>
 
             <Route path="*" element={<NotFound />} />
           </Routes>

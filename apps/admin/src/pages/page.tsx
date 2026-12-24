@@ -9,9 +9,10 @@ import {
   useAdminSupportTickets,
   useAdminProductionJobs,
   useAdminReportRuns,
+  useBackendHealth,
 } from "@labi/shared/hooks/use-api.ts";
 import { useStoreScope } from "@labi/shared/components/providers/scope.tsx";
-import { docDate, docText } from "@labi/shared/components/admin/DocTable.tsx";
+import { docDate, docText, StatusPill } from "@labi/shared/components/admin/DocTable.tsx";
 
 function KpiCard({ label, value }: { label: string; value: string }) {
   return (
@@ -36,6 +37,7 @@ export default function AdminOverviewPage() {
   const tickets = useAdminSupportTickets({ storeId: storeId ?? undefined });
   const jobs = useAdminProductionJobs({ storeId: storeId ?? undefined });
   const reportRuns = useAdminReportRuns();
+  const { liveness, readiness } = useBackendHealth();
 
   const recent = (orders.data ?? []).slice(0, 6);
 
@@ -46,6 +48,30 @@ export default function AdminOverviewPage() {
         description="Live counts from backend-v2 for the selected scope."
       />
       <ScopeBar />
+
+      <Card>
+        <CardHeader className="pb-1">
+          <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
+            backend-v2 status
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-6 text-xs">
+          <span className="flex items-center gap-2">
+            <StatusPill
+              value={
+                liveness.data?.status === "ok" || liveness.data?.status === "healthy"
+                  ? "live"
+                  : String(liveness.data?.status ?? "checking")
+              }
+            />
+            GET /health
+          </span>
+          <span className="flex items-center gap-2">
+            <StatusPill value={readiness.data?.ok ? "ready" : "not ready"} />
+            GET /health/ready
+          </span>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard
