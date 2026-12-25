@@ -28,7 +28,7 @@ import {
   type FeatureFlags,
   type SelectorCountry,
   type SelectorStore,
-} from "../../lib/api.ts";
+} from "../../lib/api-v2.ts";
 
 const KEYS = {
   country: "labi_country_id",

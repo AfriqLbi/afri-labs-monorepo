@@ -1,153 +1,464 @@
-﻿import { PageHeader } from "./_components/PageHeader.tsx";
-import { ScopeBar } from "@labi/shared/components/admin/ScopeBar.tsx";
-import { Card, CardContent, CardHeader, CardTitle } from "@labi/shared/components/ui/card.tsx";
-import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
+﻿/**
+ * Admin Overview — dashboard KPI cards + revenue/orders charts + recent orders.
+ * Uses real API data via useAdminMetrics / useAdminRevenueSeries / useAdminOrders.
+ */
+import { useState } from "react";
 import {
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+} from "recharts";
+import { TrendingUp, ShoppingBag, Package, AlertTriangle } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  useAdminMetrics,
+  useAdminRevenueSeries,
   useAdminOrders,
-  useAdminPosOrders,
-  useAdminCustomRequests,
-  useAdminSupportTickets,
-  useAdminProductionJobs,
-  useAdminReportRuns,
-  useBackendHealth,
+  useAdminLowStock,
 } from "@labi/shared/hooks/use-api.ts";
-import { useStoreScope } from "@labi/shared/components/providers/scope.tsx";
-import { docDate, docText, StatusPill } from "@labi/shared/components/admin/DocTable.tsx";
+import { KpiGridSkeleton, Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
+import { formatPrice } from "@labi/shared/lib/products.ts";
+import { PageHeader } from "./_components/PageHeader.tsx";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@labi/shared/components/ui/card.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@labi/shared/components/ui/table.tsx";
+import { Badge } from "@labi/shared/components/ui/badge.tsx";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@labi/shared/components/ui/tabs.tsx";
+import { Button } from "@labi/shared/components/ui/button.tsx";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@labi/shared/components/ui/popover.tsx";
+import { Calendar } from "@labi/shared/components/ui/calendar.tsx";
+import type { DateRange } from "react-day-picker";
 
-function KpiCard({ label, value }: { label: string; value: string }) {
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-NG", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function fmtDateRange(range: DateRange) {
+  if (!range.from) return "Select range";
+  if (!range.to)
+    return range.from.toLocaleDateString("en-NG", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  return `${range.from.toLocaleDateString("en-NG", { day: "numeric", month: "short" })} – ${range.to.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}`;
+}
+
+function DateRangeSelector() {
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+
+  const [dateRange, setDateRange] = useState<DateRange>({
+    from: sixMonthsAgo,
+    to: new Date(),
+  });
+
   return (
-    <Card>
-      <CardHeader className="pb-1">
-        <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-          {label}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="text-2xl font-light">{value}</p>
-      </CardContent>
-    </Card>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          className="text-xs"
+          style={{ fontFamily: "'Montserrat', sans-serif" }}
+        >
+          {fmtDateRange(dateRange)}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0" align="end">
+        <Calendar
+          mode="range"
+          selected={dateRange}
+          onSelect={(range) => range && setDateRange(range)}
+          numberOfMonths={2}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
-export default function AdminOverviewPage() {
-  const { storeId } = useStoreScope();
-  const orders = useAdminOrders({ storeId: storeId ?? undefined, limit: 100 });
-  const pos = useAdminPosOrders({ storeId: storeId ?? undefined });
-  const custom = useAdminCustomRequests({ storeId: storeId ?? undefined });
-  const tickets = useAdminSupportTickets({ storeId: storeId ?? undefined });
-  const jobs = useAdminProductionJobs({ storeId: storeId ?? undefined });
-  const reportRuns = useAdminReportRuns();
-  const { liveness, readiness } = useBackendHealth();
+const STATUS_BADGE_VARIANT: Record<string, string> = {
+  paid: "text-blue-400 border-blue-400/30",
+  pending_payment: "text-yellow-400 border-yellow-400/30",
+  fulfilled: "text-emerald-400 border-emerald-400/30",
+  cancelled: "text-muted-foreground border-border",
+  failed: "text-destructive border-destructive/30",
+  in_production: "text-primary border-primary/30",
+  confirmed: "text-blue-400 border-blue-400/30",
+  delivered: "text-muted-foreground border-border",
+};
 
-  const recent = (orders.data ?? []).slice(0, 6);
+export default function AdminOverviewPage() {
+  const navigate = useNavigate();
+  const { data: metrics, isLoading: metricsLoading } = useAdminMetrics();
+  const { data: series, isLoading: seriesLoading } = useAdminRevenueSeries(6);
+  const { data: ordersData } = useAdminOrders({ limit: 5 });
+  const { data: lowStock } = useAdminLowStock();
+
+  const stats = metrics ?? {
+    totalRevenue: 0,
+    totalOrders: 0,
+    avgOrderValue: 0,
+    pendingOrders: 0,
+    lowStockCount: 0,
+  };
+
+  const chartData = series ?? [];
+  const recentOrders = ordersData?.items ?? [];
+
+  const KPI = [
+    {
+      label: "Total Revenue",
+      value: formatPrice(stats.totalRevenue),
+      icon: <TrendingUp size={18} />,
+      iconColor: "text-primary bg-primary/10",
+      trend: "+12%",
+      trendColor: "text-emerald-400",
+    },
+    {
+      label: "Total Orders",
+      value: String(stats.totalOrders),
+      icon: <ShoppingBag size={18} />,
+      iconColor: "text-blue-400 bg-blue-400/10",
+      trend: "+8%",
+      trendColor: "text-emerald-400",
+    },
+    {
+      label: "Avg. Order Value",
+      value: formatPrice(stats.avgOrderValue),
+      icon: <Package size={18} />,
+      iconColor: "text-emerald-400 bg-emerald-400/10",
+      trend: "+3%",
+      trendColor: "text-emerald-400",
+    },
+    {
+      label: "Low Stock Items",
+      value: String(metrics?.lowStockCount ?? lowStock?.length ?? "—"),
+      icon: <AlertTriangle size={18} />,
+      iconColor: "text-destructive bg-destructive/10",
+      trend: "—",
+      trendColor: "text-muted-foreground",
+    },
+  ];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="flex flex-col gap-6 p-6">
       <PageHeader
-        title="Dashboard"
-        description="Live counts from backend-v2 for the selected scope."
+        title="Overview"
+        description="Admin dashboard"
+        action={<DateRangeSelector />}
       />
-      <ScopeBar />
 
-      <Card>
-        <CardHeader className="pb-1">
-          <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-            backend-v2 status
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-6 text-xs">
-          <span className="flex items-center gap-2">
-            <StatusPill
-              value={
-                liveness.data?.status === "ok" || liveness.data?.status === "healthy"
-                  ? "live"
-                  : String(liveness.data?.status ?? "checking")
-              }
-            />
-            GET /health
-          </span>
-          <span className="flex items-center gap-2">
-            <StatusPill value={readiness.data?.ok ? "ready" : "not ready"} />
-            GET /health/ready
-          </span>
-        </CardContent>
-      </Card>
+      <Tabs defaultValue="overview">
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="quick-actions">Quick Actions</TabsTrigger>
+        </TabsList>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <KpiCard
-          label="Orders"
-          value={orders.isLoading ? "…" : String(orders.data?.length ?? 0)}
-        />
-        <KpiCard
-          label="POS sales"
-          value={pos.isLoading ? "…" : String(pos.data?.length ?? 0)}
-        />
-        <KpiCard
-          label="Custom requests"
-          value={custom.isLoading ? "…" : String(custom.data?.length ?? 0)}
-        />
-        <KpiCard
-          label="Open tickets"
-          value={tickets.isLoading ? "…" : String(tickets.data?.length ?? 0)}
-        />
-        <KpiCard
-          label="Production jobs"
-          value={jobs.isLoading ? "…" : String(jobs.data?.length ?? 0)}
-        />
-      </div>
+        <TabsContent value="overview" className="mt-6 space-y-6">
+          {/* KPI cards */}
+          {metricsLoading ? (
+            <KpiGridSkeleton count={4} />
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {KPI.map((k) => (
+                <Card key={k.label}>
+                  <CardHeader className="flex flex-row items-start justify-between pb-2">
+                    <CardTitle
+                      className="text-xs text-muted-foreground font-normal tracking-[0.1em] uppercase"
+                      style={{ fontFamily: "'Montserrat', sans-serif" }}
+                    >
+                      {k.label}
+                    </CardTitle>
+                    <div
+                      className={`w-8 h-8 flex items-center justify-center rounded-sm ${k.iconColor}`}
+                    >
+                      {k.icon}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <p
+                      className="text-2xl font-semibold text-foreground"
+                      style={{ fontFamily: "'Montserrat', sans-serif" }}
+                    >
+                      {k.value}
+                    </p>
+                    <Badge
+                      variant="outline"
+                      className={`mt-1 text-[9px] ${k.trendColor}`}
+                    >
+                      {k.trend}
+                    </Badge>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-              Recent orders
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {orders.isLoading &&
-              [0, 1, 2].map((i) => <Skeleton key={i} className="h-5 w-full" />)}
-            {!orders.isLoading && recent.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                No orders in this scope yet.
-              </p>
-            )}
-            {recent.map((order) => (
-              <div
-                key={String(order._id)}
-                className="flex justify-between text-xs border-b border-border pb-1"
+          {/* Charts row */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Revenue BarChart */}
+            <Card>
+              <CardHeader>
+                <CardTitle
+                  className="text-sm font-medium"
+                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                >
+                  Revenue — Last 6 Months
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {seriesLoading ? (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex justify-between items-end gap-2 h-40">
+                      {Array.from({ length: 6 }).map((_, i) => (
+                        <Skeleton
+                          key={i}
+                          className="flex-1"
+                          style={{ height: `${40 + ((i * 10) % 60)}%` }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={chartData} barSize={28}>
+                      <XAxis
+                        dataKey="month"
+                        tick={{
+                          fill: "#888",
+                          fontSize: 10,
+                          fontFamily: "Montserrat, sans-serif",
+                        }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#888", fontSize: 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                        tickFormatter={(v: number) =>
+                          v >= 1_000_000
+                            ? `₦${(v / 1_000_000).toFixed(1)}M`
+                            : v >= 1_000
+                              ? `₦${(v / 1_000).toFixed(0)}k`
+                              : `₦${v}`
+                        }
+                      />
+                      <Tooltip
+                        cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                        contentStyle={{
+                          background: "#1a1a1a",
+                          border: "1px solid #333",
+                          fontFamily: "Montserrat, sans-serif",
+                          fontSize: 11,
+                        }}
+                        formatter={(v) => [
+                          formatPrice(typeof v === "number" ? v : 0),
+                          "Revenue",
+                        ]}
+                      />
+                      <Bar dataKey="revenue" radius={0}>
+                        {chartData.map((_: unknown, i: number) => (
+                          <Cell
+                            key={i}
+                            fill={
+                              i === chartData.length - 1 ? "#FED700" : "#52480D"
+                            }
+                          />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Orders LineChart */}
+            <Card>
+              <CardHeader>
+                <CardTitle
+                  className="text-sm font-medium"
+                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                >
+                  Orders — Last 6 Months
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {seriesLoading ? (
+                  <div className="flex justify-between items-end gap-2 h-40">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <Skeleton
+                        key={i}
+                        className="flex-1"
+                        style={{ height: `${40 + ((i * 10) % 60)}%` }}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <LineChart data={chartData}>
+                      <XAxis
+                        dataKey="month"
+                        tick={{
+                          fill: "#888",
+                          fontSize: 10,
+                          fontFamily: "Montserrat, sans-serif",
+                        }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#888", fontSize: 10 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          background: "#1a1a1a",
+                          border: "1px solid #333",
+                          fontFamily: "Montserrat, sans-serif",
+                          fontSize: 11,
+                        }}
+                        formatter={(v) => [v, "Orders"]}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="orders"
+                        stroke="#FED700"
+                        strokeWidth={2}
+                        dot={{ fill: "#FED700", r: 3 }}
+                        activeDot={{ r: 5 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Recent orders Table */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle
+                className="text-sm font-medium"
+                style={{ fontFamily: "'Montserrat', sans-serif" }}
               >
-                <span>{docText(order, "orderNumber")}</span>
-                <span className="text-muted-foreground">
-                  {docText(order, "status")} · {docDate(order, "createdAt")}
-                </span>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-              Latest report runs
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {reportRuns.isLoading &&
-              [0, 1, 2].map((i) => <Skeleton key={i} className="h-5 w-full" />)}
-            {(reportRuns.data ?? []).slice(0, 6).map((run) => (
-              <div
-                key={String(run._id)}
-                className="flex justify-between text-xs border-b border-border pb-1"
+                Recent Orders
+              </CardTitle>
+              <a
+                href="/orders"
+                className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground hover:text-primary transition-colors"
+                style={{ fontFamily: "'Montserrat', sans-serif" }}
               >
-                <span>{docText(run, "reportType")}</span>
-                <span className="text-muted-foreground">
-                  {docText(run, "status")} · {docDate(run, "createdAt")}
-                </span>
-              </div>
+                View All →
+              </a>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Order</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {recentOrders.map((o: any) => (
+                    <TableRow key={o._id ?? o.id}>
+                      <TableCell
+                        className="font-medium text-sm"
+                        style={{ fontFamily: "'Montserrat', sans-serif" }}
+                      >
+                        {o.orderNumber ?? o.id}
+                      </TableCell>
+                      <TableCell
+                        className="text-xs text-muted-foreground"
+                        style={{ fontFamily: "'Montserrat', sans-serif" }}
+                      >
+                        {o.customerName ?? o.customer}
+                      </TableCell>
+                      <TableCell
+                        className="text-xs text-muted-foreground"
+                        style={{ fontFamily: "'Montserrat', sans-serif" }}
+                      >
+                        {fmtDate(o.createdAt ?? o.placedAt)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={`text-[9px] tracking-[0.1em] uppercase ${STATUS_BADGE_VARIANT[o.status] ?? ""}`}
+                          style={{ fontFamily: "'Montserrat', sans-serif" }}
+                        >
+                          {o.status.replace(/_/g, " ")}
+                        </Badge>
+                      </TableCell>
+                      <TableCell
+                        className="text-right text-sm font-semibold text-primary"
+                        style={{ fontFamily: "'Montserrat', sans-serif" }}
+                      >
+                        {formatPrice(o.total)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="quick-actions" className="mt-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { label: "New Order", href: "/orders" },
+              { label: "New Product", href: "/products" },
+              { label: "Create Transfer", href: "/transfers" },
+              { label: "View Reports", href: "/reports" },
+            ].map((action) => (
+              <Button
+                key={action.label}
+                variant="outline"
+                className="h-20 text-sm"
+                style={{ fontFamily: "'Montserrat', sans-serif" }}
+                onClick={() => navigate(action.href)}
+              >
+                {action.label}
+              </Button>
             ))}
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

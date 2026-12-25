@@ -1,308 +1,428 @@
-﻿import { useState } from "react";
-import { toast } from "sonner";
-import { PageHeader } from "../_components/PageHeader.tsx";
-import { ScopeBar } from "@labi/shared/components/admin/ScopeBar.tsx";
+﻿import { useState, useEffect } from "react";
 import {
-  ActionButton,
-  DocTable,
-  StatusPill,
-  docId,
-  docMinorUnits,
-  docText,
-} from "@labi/shared/components/admin/DocTable.tsx";
-import { Card, CardContent, CardHeader, CardTitle } from "@labi/shared/components/ui/card.tsx";
-import { Input } from "@labi/shared/components/ui/input.tsx";
-import { Label } from "@labi/shared/components/ui/label.tsx";
+  Plus,
+  Pencil,
+  Archive,
+  ChevronDown,
+  Tag,
+  Search,
+  X,
+} from "lucide-react";
 import {
-  useAdminCreateStoreProduct,
-  useAdminCreateVariant,
-  useAdminDeleteStoreProduct,
-  useAdminReceiveStock,
-  useAdminStoreProducts,
-  useAdminUpdateStoreProduct,
-  useProductVariants,
-  useStoreScope,
+  useAdminProducts,
+  useAdminSetStock,
+  useAdminDeleteProduct,
+  useAdminToggleTag,
 } from "@labi/shared/hooks/use-api.ts";
-import { media } from "@labi/shared/lib/api.ts";
-import type { VariantView } from "@labi/shared/lib/api.ts";
+import { formatPrice } from "@labi/shared/lib/products.ts";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
+import { ApiErrorBoundary } from "@/components/ApiErrorBoundary.tsx";
+import { toast } from "sonner";
+import type { ApiProduct } from "@labi/shared/lib/api.ts";
+import ProductFormModal from "../_components/ProductFormModal.tsx";
+import { PageHeader } from "../_components/PageHeader.tsx";
+
+const TAGS = [
+  { id: "new_arrival", label: "New" },
+  { id: "best_seller", label: "Best Seller" },
+  { id: "featured", label: "Featured" },
+  { id: "deal", label: "Deal" },
+] as const;
+
+const STATUS_COLORS: Record<string, string> = {
+  active: "text-emerald-400 bg-emerald-400/10",
+  draft: "text-yellow-400 bg-yellow-400/10",
+  archived: "text-muted-foreground bg-muted/60",
+};
 
 export default function AdminProductsPage() {
-  const { storeId, countryId, currency } = useStoreScope();
-  const products = useAdminStoreProducts(storeId, { limit: 100 });
-  const createProduct = useAdminCreateStoreProduct();
-  const updateProduct = useAdminUpdateStoreProduct();
-  const deleteProduct = useAdminDeleteStoreProduct();
-  const createVariant = useAdminCreateVariant();
-  const receiveStock = useAdminReceiveStock();
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState("active");
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [editingStock, setEditingStock] = useState<Record<string, string>>({});
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editProduct, setEditProduct] = useState<ApiProduct | undefined>(
+    undefined,
+  );
 
-  const [selectedProduct, setSelectedProduct] = useState<string | null>(null);
-  const variants = useProductVariants(storeId, selectedProduct);
+  // Debounce search input → search query (300ms)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearchQuery(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
-  const [name, setName] = useState("");
-  const [masterProductId, setMasterProductId] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const { data, isLoading } = useAdminProducts({
+    q: searchQuery || undefined,
+    status,
+    page,
+    limit: 24,
+  });
+  const setStockMut = useAdminSetStock();
+  const deleteMut = useAdminDeleteProduct();
+  const toggleTagMut = useAdminToggleTag();
 
-  const [variantSku, setVariantSku] = useState("");
-  const [variantAttrs, setVariantAttrs] = useState("");
+  const products = data?.items ?? [];
 
-  const [stockVariantId, setStockVariantId] = useState("");
-  const [stockQty, setStockQty] = useState("");
-  const [stockRef, setStockRef] = useState("");
+  // ── Handlers ──────────────────────────────────────────────────────────────
 
-  const rows = products.data ?? [];
+  const openCreate = () => {
+    setEditProduct(undefined);
+    setModalOpen(true);
+  };
+  const openEdit = (p: ApiProduct) => {
+    setEditProduct(p);
+    setModalOpen(true);
+  };
+
+  const handleStockSave = (productId: string) => {
+    const val = parseInt(editingStock[productId] ?? "");
+    if (isNaN(val) || val < 0) {
+      toast.error("Enter a valid stock number");
+      return;
+    }
+    setStockMut.mutate(
+      { productId, stock: val },
+      {
+        onSuccess: () => {
+          toast.success("Stock updated");
+          setEditingStock((prev) => {
+            const n = { ...prev };
+            delete n[productId];
+            return n;
+          });
+        },
+        onError: (e: unknown) =>
+          toast.error((e as Error).message ?? "Could not update stock"),
+      },
+    );
+  };
+
+  const handleArchive = (p: ApiProduct) => {
+    if (
+      !window.confirm(`Archive "${p.title}"? It will be hidden from the store.`)
+    )
+      return;
+    deleteMut.mutate(p._id, {
+      onSuccess: () => toast.success("Product archived"),
+      onError: (e: unknown) =>
+        toast.error((e as Error).message ?? "Could not archive"),
+    });
+  };
+
+  const handleToggleTag = (p: ApiProduct, tag: string) => {
+    toggleTagMut.mutate(
+      { id: p._id, tag },
+      {
+        onError: (e: unknown) =>
+          toast.error((e as Error).message ?? "Tag update failed"),
+      },
+    );
+  };
+
+  // ── UI ─────────────────────────────────────────────────────────────────────
 
   return (
-    <div className="p-6 space-y-6">
-      <PageHeader
-        title="Store Products"
-        description="Store-scoped catalogue: products, variants, prices and stock intake."
-      />
-      <ScopeBar />
+    <ApiErrorBoundary label="Admin Products">
+      <>
+        <div className="flex flex-col gap-6 p-6">
+          {/* Page header */}
+          <PageHeader
+            title="Products"
+            action={
+              <div className="flex items-center gap-3">
+                {/* Search */}
+                <div className="relative">
+                  <Search
+                    size={14}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="Search products…"
+                    className="checkout-input pl-9 pr-8 text-xs w-52"
+                  />
+                  {searchInput && (
+                    <button
+                      onClick={() => setSearchInput("")}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-            New store product
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
-          <div className="space-y-1">
-            <Label className="text-[10px] uppercase tracking-[0.15em]">Name</Label>
-            <Input className="h-8 text-xs" value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-[10px] uppercase tracking-[0.15em]">
-              Master product id
-            </Label>
-            <Input
-              className="h-8 text-xs"
-              value={masterProductId}
-              onChange={(e) => setMasterProductId(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-[10px] uppercase tracking-[0.15em]">Image URL</Label>
-            <Input className="h-8 text-xs" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
-          </div>
-          <div className="flex gap-2">
-            <ActionButton
-              label={createProduct.isPending ? "Saving…" : "Create"}
-              disabled={!storeId || !countryId || !masterProductId || !name}
-              onClick={() =>
-                createProduct.mutate({
-                  masterProductId,
-                  storeId: storeId!,
-                  countryId: countryId!,
-                  name,
-                  images: imageUrl ? [imageUrl] : undefined,
-                })
-              }
-            />
-            <label className="text-[10px] uppercase tracking-[0.15em] text-primary cursor-pointer self-center">
-              Upload
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  try {
-                    const url = await media.upload(file);
-                    setImageUrl(url);
-                    toast.success("Image uploaded");
-                  } catch (err) {
-                    toast.error(err instanceof Error ? err.message : "Upload failed");
-                  }
-                }}
-              />
-            </label>
-          </div>
-        </CardContent>
-      </Card>
+                {/* Status filter */}
+                <div className="relative">
+                  <select
+                    value={status}
+                    onChange={(e) => {
+                      setStatus(e.target.value);
+                      setPage(1);
+                    }}
+                    className="checkout-input appearance-none pr-8 text-xs w-36"
+                  >
+                    <option value="active">Active</option>
+                    <option value="draft">Draft</option>
+                    <option value="archived">Archived</option>
+                    <option value="">All</option>
+                  </select>
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                  />
+                </div>
 
-      <DocTable
-        loading={products.isLoading}
-        rows={rows}
-        columns={[
-          {
-            key: "name",
-            label: "Product",
-            render: (doc) => (
-              <button
-                className="text-primary hover:underline text-left"
-                onClick={() => setSelectedProduct(docId(doc))}
+                {/* New product */}
+                <button
+                  onClick={openCreate}
+                  className="flex items-center gap-2 bg-primary text-primary-foreground px-5 py-2.5 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer"
+                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                >
+                  <Plus size={13} /> New Product
+                </button>
+              </div>
+            }
+          />
+
+          {/* Table */}
+          {isLoading ? (
+            <AdminTableSkeleton rows={8} cols={5} />
+          ) : products.length === 0 ? (
+            <div className="py-20 text-center space-y-4">
+              <p
+                className="text-3xl font-light text-muted-foreground"
+                style={{ fontFamily: "'Cormorant Garamond', serif" }}
               >
-                {docText(doc, "name")}
+                No products found
+              </p>
+              <button
+                onClick={openCreate}
+                className="inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase text-primary border-b border-primary pb-0.5 cursor-pointer"
+                style={{ fontFamily: "'Montserrat', sans-serif" }}
+              >
+                <Plus size={12} /> Create your first product
               </button>
-            ),
-          },
-          {
-            key: "fromPriceMinorUnits",
-            label: "From price",
-            render: (doc) =>
-              docMinorUnits(doc, "fromPriceMinorUnits", String(doc.currency ?? currency)),
-          },
-          {
-            key: "totalAvailableStock",
-            label: "Stock",
-            render: (doc) => String(doc.totalAvailableStock ?? 0),
-          },
-          {
-            key: "isActive",
-            label: "Active",
-            render: (doc) => <StatusPill value={doc.isActive ? "active" : "inactive"} />,
-          },
-          { key: "position", label: "Position" },
-        ]}
-        actions={(doc) => (
-          <div className="flex justify-end gap-1">
-            <ActionButton
-              label={doc.isActive === false ? "Activate" : "Deactivate"}
-              onClick={() =>
-                updateProduct.mutate({
-                  id: docId(doc),
-                  dto: { isActive: doc.isActive === false },
-                })
-              }
-            />
-            <ActionButton label="Delete" onClick={() => deleteProduct.mutate(docId(doc))} />
-          </div>
-        )}
-        empty="No products in this store yet."
-      />
-
-      {selectedProduct && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-              Variants
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
-              <div className="space-y-1">
-                <Label className="text-[10px] uppercase tracking-[0.15em]">SKU</Label>
-                <Input
-                  className="h-8 text-xs"
-                  value={variantSku}
-                  onChange={(e) => setVariantSku(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] uppercase tracking-[0.15em]">
-                  Attributes (JSON)
-                </Label>
-                <Input
-                  className="h-8 text-xs"
-                  placeholder='{"size":"M"}'
-                  value={variantAttrs}
-                  onChange={(e) => setVariantAttrs(e.target.value)}
-                />
-              </div>
-              <ActionButton
-                label={createVariant.isPending ? "Saving…" : "Add variant"}
-                disabled={!variantSku || createVariant.isPending}
-                onClick={() => {
-                  let attrs: Record<string, string> | undefined;
-                  try {
-                    attrs = variantAttrs ? JSON.parse(variantAttrs) : undefined;
-                  } catch {
-                    toast.error("Attributes must be valid JSON");
-                    return;
-                  }
-                  createVariant.mutate({
-                    storeProductId: selectedProduct,
-                    storeId: storeId!,
-                    sku: variantSku,
-                    attributes: attrs,
-                  });
-                }}
-              />
             </div>
+          ) : (
+            <>
+              <div className="bg-card border border-border divide-y divide-border">
+                {/* Table header */}
+                <div className="px-5 py-3 hidden md:grid grid-cols-[2fr_1fr_1fr_1fr_auto] gap-4 items-center">
+                  {[
+                    "Product",
+                    "Price / Stock",
+                    "Tags",
+                    "Status",
+                    "Actions",
+                  ].map((h) => (
+                    <span
+                      key={h}
+                      className="text-[9px] tracking-[0.2em] uppercase text-muted-foreground"
+                      style={{ fontFamily: "'Montserrat', sans-serif" }}
+                    >
+                      {h}
+                    </span>
+                  ))}
+                </div>
 
-            <DocTable
-              loading={variants.isLoading}
-              rows={(variants.data ?? []) as unknown as Record<string, unknown>[]}
-              columns={[
-                { key: "sku", label: "SKU" },
-                {
-                  key: "attributes",
-                  label: "Attributes",
-                  render: (doc) =>
-                    JSON.stringify(doc.attributes ?? {}).slice(0, 60),
-                },
-                {
-                  key: "priceMinorUnits",
-                  label: "Price",
-                  render: (doc) =>
-                    docMinorUnits(doc, "priceMinorUnits", String(doc.currency ?? currency)),
-                },
-                {
-                  key: "availableStock",
-                  label: "Available",
-                  render: (doc) => String(doc.availableStock ?? 0),
-                },
-                {
-                  key: "isActive",
-                  label: "Active",
-                  render: (doc) => (
-                    <StatusPill value={doc.isActive ? "active" : "inactive"} />
-                  ),
-                },
-              ]}
-              empty="No variants yet."
-            />
+                {products.map((p: ApiProduct) => {
+                  const available = p.stock - p.reserved;
+                  const stockVal = editingStock[p._id] ?? String(p.stock);
+                  const isEditing = p._id in editingStock;
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
-              <div className="space-y-1">
-                <Label className="text-[10px] uppercase tracking-[0.15em]">
-                  Variant id
-                </Label>
-                <Input
-                  className="h-8 text-xs"
-                  value={stockVariantId}
-                  onChange={(e) => setStockVariantId(e.target.value)}
-                />
+                  return (
+                    <div
+                      key={p._id}
+                      className="px-5 py-4 grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_1fr_auto] gap-4 items-start md:items-center"
+                    >
+                      {/* Product info */}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-12 h-14 shrink-0 overflow-hidden bg-muted border border-border">
+                          {p.images[0] && (
+                            <img
+                              src={p.images[0]}
+                              alt={p.title}
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p
+                            className="text-sm font-light text-foreground truncate"
+                            style={{
+                              fontFamily: "'Cormorant Garamond', serif",
+                            }}
+                          >
+                            {p.title}
+                          </p>
+                          <p
+                            className="text-[10px] text-muted-foreground uppercase tracking-wide mt-0.5"
+                            style={{ fontFamily: "'Montserrat', sans-serif" }}
+                          >
+                            {p.sku}
+                          </p>
+                          {(p.categories ?? []).length > 0 && (
+                            <p
+                              className="text-[10px] text-muted-foreground/60 mt-0.5"
+                              style={{ fontFamily: "'Montserrat', sans-serif" }}
+                            >
+                              {p.categories.map((c) => c.name).join(" · ")}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Price + inline stock editor */}
+                      <div className="space-y-2">
+                        <p
+                          className="text-sm text-foreground"
+                          style={{ fontFamily: "'Montserrat', sans-serif" }}
+                        >
+                          {formatPrice(p.price ?? 0)}
+                        </p>
+                        {p.compareAtPrice != null && (
+                          <p
+                            className="text-xs line-through text-muted-foreground"
+                            style={{ fontFamily: "'Montserrat', sans-serif" }}
+                          >
+                            {formatPrice(p.compareAtPrice)}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            value={stockVal}
+                            onChange={(e) =>
+                              setEditingStock((prev) => ({
+                                ...prev,
+                                [p._id]: e.target.value,
+                              }))
+                            }
+                            className="checkout-input py-1 text-xs w-20 text-right"
+                          />
+                          <span
+                            className={`text-[9px] ${
+                              available <= 0
+                                ? "text-destructive"
+                                : available <= 5
+                                  ? "text-yellow-400"
+                                  : "text-emerald-400"
+                            }`}
+                            style={{ fontFamily: "'Montserrat', sans-serif" }}
+                          >
+                            {available <= 0 ? "OOS" : `${available} avail`}
+                          </span>
+                          <button
+                            onClick={() => handleStockSave(p._id)}
+                            disabled={!isEditing || setStockMut.isPending}
+                            className="text-[9px] tracking-[0.15em] uppercase text-primary hover:underline underline-offset-2 disabled:opacity-30 cursor-pointer"
+                            style={{ fontFamily: "'Montserrat', sans-serif" }}
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Tag pills */}
+                      <div className="flex flex-wrap gap-1">
+                        {TAGS.map((tag) => {
+                          const active = p.tags?.includes(tag.id);
+                          return (
+                            <button
+                              key={tag.id}
+                              type="button"
+                              title={`Toggle "${tag.label}" tag`}
+                              onClick={() => handleToggleTag(p, tag.id)}
+                              disabled={toggleTagMut.isPending}
+                              className={`flex items-center gap-1 px-2 py-0.5 text-[9px] tracking-[0.1em] uppercase border transition-all cursor-pointer disabled:opacity-50 ${
+                                active
+                                  ? "bg-primary text-primary-foreground border-primary"
+                                  : "border-border text-muted-foreground hover:border-primary hover:text-primary"
+                              }`}
+                              style={{ fontFamily: "'Montserrat', sans-serif" }}
+                            >
+                              <Tag size={9} />
+                              {tag.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Status badge */}
+                      <span
+                        className={`text-[9px] tracking-[0.1em] uppercase px-2 py-1 w-fit ${
+                          STATUS_COLORS[p.status] ?? ""
+                        }`}
+                        style={{ fontFamily: "'Montserrat', sans-serif" }}
+                      >
+                        {p.status}
+                      </span>
+
+                      {/* Action buttons */}
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => openEdit(p)}
+                          title="Edit product"
+                          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        {p.status !== "archived" && (
+                          <button
+                            onClick={() => handleArchive(p)}
+                            title="Archive product"
+                            disabled={deleteMut.isPending}
+                            className="text-muted-foreground hover:text-destructive transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            <Archive size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] uppercase tracking-[0.15em]">Qty</Label>
-                <Input
-                  className="h-8 text-xs"
-                  value={stockQty}
-                  onChange={(e) => setStockQty(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-[10px] uppercase tracking-[0.15em]">
-                  Reference
-                </Label>
-                <Input
-                  className="h-8 text-xs"
-                  placeholder="PO-123 / manual"
-                  value={stockRef}
-                  onChange={(e) => setStockRef(e.target.value)}
-                />
-              </div>
-              <ActionButton
-                label={receiveStock.isPending ? "Receiving…" : "Receive stock"}
-                disabled={!stockVariantId || !stockQty || !stockRef}
-                onClick={() =>
-                  receiveStock.mutate({
-                    storeId: storeId!,
-                    dto: {
-                      variantId: stockVariantId,
-                      qty: Number(stockQty),
-                      reference: "manual",
-                      referenceId: stockRef,
-                    },
-                  })
-                }
-              />
-            </div>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+
+              {/* Pagination */}
+              {data && data.pages > 1 && (
+                <div className="flex gap-2 justify-center pt-2">
+                  {Array.from({ length: data.pages }, (_, i) => i + 1).map(
+                    (p) => (
+                      <button
+                        key={p}
+                        onClick={() => setPage(p)}
+                        className={`w-9 h-9 text-xs border transition-all cursor-pointer ${
+                          p === page
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "border-border text-muted-foreground hover:border-primary"
+                        }`}
+                        style={{ fontFamily: "'Montserrat', sans-serif" }}
+                      >
+                        {p}
+                      </button>
+                    ),
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Create / Edit modal */}
+        <ProductFormModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          product={editProduct}
+        />
+      </>
+    </ApiErrorBoundary>
   );
 }

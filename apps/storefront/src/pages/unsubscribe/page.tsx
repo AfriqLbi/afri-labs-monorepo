@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Header from "../_components/Header.tsx";
 import Footer from "../_components/Footer.tsx";
-import { newsletters } from "@labi/shared/lib/api";
+import { newsletters } from "@labi/shared/lib/api-v2";
 
 /** Newsletter unsubscribe — public GET /unsubscribe?token=… */
 export default function UnsubscribePage() {

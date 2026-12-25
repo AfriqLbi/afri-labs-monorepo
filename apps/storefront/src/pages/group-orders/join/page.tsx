@@ -9,7 +9,7 @@ import { Label } from "@labi/shared/components/ui/label";
 import {
   useGroupOrderByToken,
   useJoinGroupOrder,
-} from "@labi/shared/hooks/use-api";
+} from "@labi/shared/hooks/use-api-v2";
 
 /** Public group-order join page — GET /group-orders/join/:token + POST join. */
 export default function GroupOrderJoinPage() {

@@ -15,7 +15,6 @@ export default function AdminLoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [totp, setTotp] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +33,7 @@ export default function AdminLoginPage() {
     setError(null);
     setLoading(true);
     try {
-      await login(email, password, totp.trim() || undefined);
+      await login(email, password);
       toast.success("Welcome back");
       navigate(redirect, { replace: true });
     } catch (err) {
@@ -176,24 +175,6 @@ export default function AdminLoginPage() {
                   {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
               </div>
-            </div>
-
-            <div>
-              <label
-                className="block text-[10px] tracking-[0.2em] uppercase text-muted-foreground mb-2"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                2FA Code (optional)
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={totp}
-                onChange={(e) => setTotp(e.target.value)}
-                placeholder="6-digit code when enabled"
-                className="checkout-input"
-                autoComplete="one-time-code"
-              />
             </div>
 
             <button

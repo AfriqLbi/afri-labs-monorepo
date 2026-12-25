@@ -10,7 +10,7 @@ import {
   useMyLoyaltyAccount,
   useMyReferralCodes,
   useRedeemLoyaltyPoints,
-} from "@labi/shared/hooks/use-api";
+} from "@labi/shared/hooks/use-api-v2";
 import { useStoreScope } from "@labi/shared/components/providers/scope";
 
 /** Loyalty page — points balance, referral codes and redemption. */

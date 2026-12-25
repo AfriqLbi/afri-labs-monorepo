@@ -1,12 +1,12 @@
 ﻿/**
- * Auth Providers — backend-v2 bearer-token auth.
+ * Auth Providers — httpOnly cookie auth on .labiafrica.com
  *
- * backend-v2 issues `{ accessToken, refreshToken }` from POST /auth/login and
- * authenticates every protected route with `Authorization: Bearer <jwt>`.
- * The admin panel and storefront keep separate token namespaces in
- * localStorage (labi_admin_at / labi_at) so both sessions can coexist in one
- * browser. The user profile is cached so the shell renders instantly on
- * refresh while GET /auth/me verifies the token in the background.
+ * labiafrica.com (frontend) and api.labiafrica.com (backend) share the same
+ * root domain. Cookies with domain=".labiafrica.com" are sent automatically
+ * by the browser on every request — no tokens in localStorage.
+ *
+ * The user profile (id, name, email, role) is cached in localStorage so the
+ * UI renders instantly on page refresh without waiting for /auth/me.
  */
 
 import {
@@ -26,16 +26,15 @@ import {
   adminAuth as apiAdminAuth,
   onCustomerSessionExpired,
   onAdminSessionExpired,
-  cart as apiCart,
-  isStaffUser,
-  userName,
-  userRole,
-  clearTokens,
-  getAccessToken,
+  markCustomerSessionActive,
+  markAdminSessionActive,
   type AuthUser,
 } from "../../lib/api.ts";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+
+// ── localStorage helpers ───────────────────────────────────────────────────────
+// Stores the user profile (id, name, email, role) so the UI renders instantly
 
 const USER_KEY = "labi_user";
 const ADMIN_USER_KEY = "labi_admin_user";
@@ -43,11 +42,7 @@ const ADMIN_USER_KEY = "labi_admin_user";
 function readUser(key: string): AuthUser | null {
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthUser;
-    if (!getAccessToken(key === ADMIN_USER_KEY ? "admin" : "customer"))
-      return null;
-    return parsed;
+    return raw ? (JSON.parse(raw) as AuthUser) : null;
   } catch {
     return null;
   }
@@ -69,16 +64,18 @@ function clearUser(key: string): void {
   }
 }
 
+// ── Context types ──────────────────────────────────────────────────────────────
+
 type AuthContextValue = {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string, totpCode?: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   register: (
-    firstName: string,
-    lastName: string,
+    name: string,
     email: string,
     password: string,
+    phone?: string,
   ) => Promise<void>;
   logout: () => Promise<void>;
   signinRedirect: () => void;
@@ -90,40 +87,40 @@ type AdminAuthContextValue = {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string, totpCode?: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 };
+
+// ── Contexts ───────────────────────────────────────────────────────────────────
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
-const NavigateCapture = forwardRef<ReturnType<typeof useNavigate> | null>(
-  (_props, ref) => {
-    const navigate = useNavigate();
-    useImperativeHandle(ref, () => navigate, [navigate]);
-    return null;
-  },
-);
-NavigateCapture.displayName = "NavigateCapture";
-
 // ── Customer AuthProvider ──────────────────────────────────────────────────────
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  // Hydrate synchronously from localStorage so RequireAuth never sees
+  // isLoading=true with no user on page refresh or tab navigation.
   const [user, setUser] = useState<AuthUser | null>(() => readUser(USER_KEY));
   const [isLoading, setLoad] = useState(true);
   const navigateRef = useRef<ReturnType<typeof useNavigate> | null>(null);
 
+  // Background verify — confirm the stored token is still valid.
+  // Skip entirely if no user is cached — a guest has no cookie to verify,
+  // so calling auth/me would just produce a wasteful 401 on every page load.
   useEffect(() => {
     const cached = readUser(USER_KEY);
     if (!cached) {
+      // No cached session — skip the round-trip, immediately mark done
       setLoad(false);
       return;
     }
     apiAuth
-      .me("customer")
+      .me("none")
       .then((u) => {
         setUser(u);
         writeUser(USER_KEY, u);
+        markCustomerSessionActive();
       })
       .catch(() => {
         clearUser(USER_KEY);
@@ -145,43 +142,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string, totpCode?: string) => {
-      const { user: u } = await apiAuth.login({ email, password, totpCode });
-      setUser(u);
-      writeUser(USER_KEY, u);
-      // Pull any guest cart built before signing in into the account cart.
-      try {
-        const storeId = localStorage.getItem("labi_store_id");
-        if (storeId) await apiCart.merge(storeId);
-      } catch {
-        /* guest cart absent — fine */
-      }
-    },
-    [],
-  );
+  const login = useCallback(async (email: string, password: string) => {
+    const data = await apiAuth.login({ email, password });
+    setUser(data.user);
+    writeUser(USER_KEY, data.user);
+    markCustomerSessionActive();
+  }, []);
 
   const register = useCallback(
-    async (
-      firstName: string,
-      lastName: string,
-      email: string,
-      password: string,
-    ) => {
-      const { user: u } = await apiAuth.register({
-        email,
-        firstName,
-        lastName,
-        password,
-      });
-      setUser(u);
-      writeUser(USER_KEY, u);
+    async (name: string, email: string, password: string, phone?: string) => {
+      const data = await apiAuth.register({ name, email, password, phone });
+      setUser(data.user);
+      writeUser(USER_KEY, data.user);
+      markCustomerSessionActive();
     },
     [],
   );
 
   const logout = useCallback(async () => {
-    await apiAuth.logout("customer");
+    try {
+      await apiAuth.logout();
+    } catch {
+      /* expired — ignore */
+    }
     clearUser(USER_KEY);
     setUser(null);
     toast.success("Signed out");
@@ -196,7 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const profile = user
-    ? { name: userName(user), email: user.email, avatar: null }
+    ? { name: user.name, email: user.email, avatar: null }
     : null;
 
   const value = useMemo<AuthContextValue>(
@@ -234,14 +217,18 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const cached = readUser(ADMIN_USER_KEY);
     if (!cached) {
+      // No cached admin session — skip the round-trip entirely.
+      // On storefront pages this prevents a pointless 401 to admin/auth/me
+      // on every visitor's page load.
       setLoad(false);
       return;
     }
     apiAdminAuth
-      .me()
+      .me("none")
       .then((u) => {
         setUser(u);
         writeUser(ADMIN_USER_KEY, u);
+        markAdminSessionActive();
       })
       .catch(() => {
         clearUser(ADMIN_USER_KEY);
@@ -263,38 +250,26 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string, totpCode?: string) => {
-      const { user: u } = await apiAdminAuth.login({
-        email,
-        password,
-        totpCode,
-      });
-      if (!isStaffUser(u)) {
-        clearTokens("admin");
-        throw new Error("This account has no staff roles.");
-      }
-      setUser(u);
-      writeUser(ADMIN_USER_KEY, u);
-    },
-    [],
-  );
+  const login = useCallback(async (email: string, password: string) => {
+    const data = await apiAdminAuth.login({ email, password });
+    setUser(data.user);
+    writeUser(ADMIN_USER_KEY, data.user);
+    markAdminSessionActive();
+  }, []);
 
   const logout = useCallback(async () => {
-    await apiAdminAuth.logout();
+    try {
+      await apiAdminAuth.logout();
+    } catch {
+      /* ignore */
+    }
     clearUser(ADMIN_USER_KEY);
     setUser(null);
     toast.success("Admin signed out");
   }, []);
 
   const value = useMemo<AdminAuthContextValue>(
-    () => ({
-      user,
-      isAuthenticated: user !== null && isStaffUser(user),
-      isLoading,
-      login,
-      logout,
-    }),
+    () => ({ user, isAuthenticated: user !== null, isLoading, login, logout }),
     [user, isLoading, login, logout],
   );
 
@@ -306,7 +281,18 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// ── Hooks ──────────────────────────────────────────────────────────────────────
+// ── NavigateCapture helper ─────────────────────────────────────────────────────
+
+const NavigateCapture = forwardRef<ReturnType<typeof useNavigate> | null>(
+  (_props, ref) => {
+    const navigate = useNavigate();
+    useImperativeHandle(ref, () => navigate, [navigate]);
+    return null;
+  },
+);
+NavigateCapture.displayName = "NavigateCapture";
+
+// ── Customer hooks ─────────────────────────────────────────────────────────────
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
@@ -322,6 +308,8 @@ export function useIsAuthenticated(): boolean {
   return useAuth().isAuthenticated;
 }
 
+// ── Admin hooks ────────────────────────────────────────────────────────────────
+
 export function useAdminAuth(): AdminAuthContextValue {
   const ctx = useContext(AdminAuthContext);
   if (!ctx)
@@ -329,12 +317,7 @@ export function useAdminAuth(): AdminAuthContextValue {
   return ctx;
 }
 
-export function useAdminRole(): string {
-  const { user } = useAdminAuth();
-  return userRole(user);
-}
-
-// ── Convex-compat render helpers ──────────────────────────────────────────────
+// ── Drop-in Convex replacements (customer context) ────────────────────────────
 
 export function Authenticated({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();

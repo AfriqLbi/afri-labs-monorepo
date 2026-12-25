@@ -9,7 +9,7 @@ import { Textarea } from "@labi/shared/components/ui/textarea";
 import {
   useAdminSupportTickets,
   useCreateSupportTicket,
-} from "@labi/shared/hooks/use-api";
+} from "@labi/shared/hooks/use-api-v2";
 import { useStoreScope } from "@labi/shared/components/providers/scope";
 
 /** Support page — raise a ticket and list the ones you can see. */

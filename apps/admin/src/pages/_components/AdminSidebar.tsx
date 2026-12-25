@@ -8,6 +8,7 @@ import {
   Scissors,
   Cog,
   Coins,
+  Tag,
   BookImage,
   LogOut,
   Truck,
@@ -21,29 +22,16 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowLeft,
-  Users,
-  Boxes,
-  Tag,
-  CalendarClock,
-  CreditCard,
-  UsersRound,
-  Shirt,
-  LifeBuoy,
-  Sparkles,
-  Calculator,
-  Scale,
-  Mail,
-  Building2,
 } from "lucide-react";
 import { cn } from "@labi/shared/lib/utils.ts";
 import { useAdminAuth } from "@labi/shared/hooks/use-auth.ts";
-import { userName, userRole } from "@labi/shared/lib/api.ts";
 import { ScrollArea } from "@labi/shared/components/ui/scroll-area.tsx";
 import { Separator } from "@labi/shared/components/ui/separator.tsx";
 import { Button } from "@labi/shared/components/ui/button.tsx";
 import {
   Avatar,
   AvatarFallback,
+  AvatarImage,
 } from "@labi/shared/components/ui/avatar.tsx";
 import {
   DropdownMenu,
@@ -64,51 +52,56 @@ const NAV_GROUPS: NavGroup[] = [
   {
     group: "Overview",
     items: [
-      { label: "Dashboard", href: "/", icon: <LayoutDashboard size={15} /> },
-      { label: "Users", href: "/users", icon: <Users size={15} /> },
+      {
+        label: "Dashboard",
+        href: "/",
+        icon: <LayoutDashboard size={15} />,
+      },
     ],
   },
   {
     group: "Operations",
     items: [
-      { label: "Orders", href: "/orders", icon: <ShoppingBag size={15} /> },
-      { label: "POS", href: "/pos", icon: <ShoppingCart size={15} /> },
-      { label: "Returns", href: "/returns", icon: <RotateCcw size={15} /> },
       {
-        label: "Custom Requests",
+        label: "Orders",
+        href: "/orders",
+        icon: <ShoppingBag size={15} />,
+      },
+      { label: "POS", href: "/pos", icon: <ShoppingCart size={15} /> },
+      {
+        label: "Returns",
+        href: "/returns",
+        icon: <RotateCcw size={15} />,
+      },
+      {
+        label: "Custom Orders",
         href: "/custom-orders",
         icon: <Scissors size={15} />,
       },
-      {
-        label: "Group Orders",
-        href: "/group-orders",
-        icon: <UsersRound size={15} />,
-      },
-      { label: "Alterations", href: "/alterations", icon: <Shirt size={15} /> },
-      { label: "Support", href: "/support", icon: <LifeBuoy size={15} /> },
     ],
   },
   {
     group: "Inventory",
     items: [
-      { label: "Products", href: "/products", icon: <Package size={15} /> },
       {
-        label: "Master Catalogue",
-        href: "/master-products",
-        icon: <Boxes size={15} />,
+        label: "Products",
+        href: "/products",
+        icon: <Package size={15} />,
       },
-      { label: "Prices", href: "/currency", icon: <Coins size={15} /> },
-      { label: "Transfers", href: "/transfers", icon: <ArrowRightLeft size={15} /> },
+      {
+        label: "Categories",
+        href: "/categories",
+        icon: <Tag size={15} />,
+      },
+      {
+        label: "Transfers",
+        href: "/transfers",
+        icon: <ArrowRightLeft size={15} />,
+      },
       {
         label: "Stock Counts",
         href: "/stock-counts",
         icon: <ClipboardList size={15} />,
-      },
-      { label: "Suppliers", href: "/suppliers", icon: <Building2 size={15} /> },
-      {
-        label: "Purchase Orders",
-        href: "/purchase-orders",
-        icon: <CalendarClock size={15} />,
       },
     ],
   },
@@ -116,57 +109,47 @@ const NAV_GROUPS: NavGroup[] = [
     group: "Organisation",
     items: [
       {
-        label: "Companies",
-        href: "/organisation/companies",
-        icon: <Building2 size={15} />,
-      },
-      {
         label: "Countries",
         href: "/organisation/countries",
         icon: <Globe size={15} />,
       },
-      { label: "Stores", href: "/organisation/stores", icon: <Store size={15} /> },
+      {
+        label: "Stores",
+        href: "/organisation/stores",
+        icon: <Store size={15} />,
+      },
     ],
   },
   {
     group: "Finance & Reports",
     items: [
-      { label: "Reports", href: "/analytics", icon: <BarChart2 size={15} /> },
-      { label: "Settlements", href: "/settlements", icon: <Scale size={15} /> },
       {
-        label: "Accounting",
-        href: "/accounting",
-        icon: <Calculator size={15} />,
+        label: "Analytics",
+        href: "/analytics",
+        icon: <BarChart2 size={15} />,
       },
-      { label: "Coupons", href: "/coupons", icon: <Tag size={15} /> },
+      { label: "Currency", href: "/currency", icon: <Coins size={15} /> },
       {
-        label: "Sales Events",
-        href: "/sales-events",
-        icon: <Sparkles size={15} />,
-      },
-      {
-        label: "Gift Cards",
-        href: "/gift-cards",
-        icon: <CreditCard size={15} />,
-      },
-      {
-        label: "Loyalty",
-        href: "/loyalty",
-        icon: <Sparkles size={15} />,
+        label: "Reports",
+        href: "/reports",
+        icon: <FileBarChart size={15} />,
       },
     ],
   },
   {
-    group: "Content & Delivery",
+    group: "Content",
     items: [
-      { label: "Lookbook", href: "/lookbook", icon: <BookImage size={15} /> },
-      { label: "Campaigns", href: "/campaigns", icon: <Mail size={15} /> },
+      {
+        label: "Lookbook",
+        href: "/lookbook",
+        icon: <BookImage size={15} />,
+      },
       {
         label: "Production",
         href: "/production",
         icon: <Cog size={15} />,
       },
-      { label: "Delivery", href: "/shipping", icon: <Truck size={15} /> },
+      { label: "Shipping", href: "/shipping", icon: <Truck size={15} /> },
     ],
   },
 ];
@@ -206,9 +189,8 @@ export default function AdminSidebar({
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
-  const displayName = userName(user);
-  const userInitials = displayName
-    ? displayName
+  const userInitials = user?.name
+    ? user.name
         .split(" ")
         .map((n) => n[0])
         .join("")
@@ -225,6 +207,7 @@ export default function AdminSidebar({
         sidebarWidth,
       )}
     >
+      {/* Brand */}
       <div className="px-3 pt-5 pb-4 border-b border-border flex items-center gap-2 overflow-hidden">
         {collapsed ? (
           <span
@@ -251,6 +234,7 @@ export default function AdminSidebar({
         )}
       </div>
 
+      {/* Nav */}
       <ScrollArea className="flex-1">
         <nav className={cn("py-3", collapsed ? "px-1" : "px-2")}>
           {NAV_GROUPS.map((group, groupIdx) => (
@@ -315,6 +299,7 @@ export default function AdminSidebar({
         </nav>
       </ScrollArea>
 
+      {/* Collapse toggle */}
       <div className={cn("px-2 py-2 border-t border-border")}>
         <Button
           variant="ghost"
@@ -329,6 +314,7 @@ export default function AdminSidebar({
         </Button>
       </div>
 
+      {/* Footer */}
       <div className="px-2 pb-3 border-t border-border pt-2">
         {collapsed ? (
           <DropdownMenu>
@@ -401,13 +387,13 @@ export default function AdminSidebar({
                   className="text-xs text-foreground truncate"
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
-                  {displayName}
+                  {user.name}
                 </p>
                 <p
                   className="text-[9px] text-muted-foreground tracking-[0.1em] uppercase mt-0.5 truncate"
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
-                  {userRole(user).replace("_", " ")}
+                  {user.role.replace("_", " ")}
                 </p>
               </div>
             )}

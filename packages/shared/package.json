@@ -4,13 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./components/ui/*": ["./src/components/ui/*.tsx", "./src/components/ui/*.ts"],
-    "./components/providers/*": ["./src/components/providers/*.tsx", "./src/components/providers/*.ts"],
+    "./components/ui/*": "./src/components/ui/*.tsx",
+    "./components/providers/*": "./src/components/providers/*.tsx",
     "./components/providers/scope": "./src/components/providers/scope.tsx",
-    "./components/admin/*": ["./src/components/admin/*.tsx", "./src/components/admin/*.ts"],
-    "./hooks/*": ["./src/hooks/*.ts", "./src/hooks/*.tsx"],
-    "./hooks/use-cart": "./src/hooks/use-cart.tsx",
-    "./lib/*": ["./src/lib/*.ts", "./src/lib/*.tsx"],
+    "./components/admin/*": "./src/components/admin/*.tsx",
+    "./hooks/*": "./src/hooks/*.ts",
+    "./hooks/use-api-v2": "./src/hooks/use-api-v2.ts",
+    "./lib/*": "./src/lib/*.ts",
+    "./lib/api-v2": "./src/lib/api-v2.ts",
     "./styles": "./src/index.css"
   },
   "peerDependencies": {
