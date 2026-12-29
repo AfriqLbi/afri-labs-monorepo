@@ -99,18 +99,69 @@ export function StoreScopeProvider({
     const known = countries.some((c) => c.id === countryId);
     if (known) return;
 
-    const byIso = initialIsoCode
+    // Automatic detection (doc 19 §5.4): suggest a country from the visitor's
+    // IP, match it against enabled countries, then fall back to the first
+    // enabled country. No redirect, no URL rewriting — pages stay unchanged.
+    const apply = (country: SelectorCountry) => {
+      setCountryIdState(country.id);
+      writeKey(KEYS.country, country.id);
+      const firstStore = country.stores?.[0] ?? null;
+      setStoreIdState(firstStore?.id ?? null);
+      writeKey(KEYS.store, firstStore?.id ?? null);
+    };
+
+    const storedIso = (() => {
+      try {
+        return localStorage.getItem("labi_country") ?? null;
+      } catch {
+        return null;
+      }
+    })();
+
+    const byStoredIso = storedIso
+      ? countries.find((c) => c.isoCode?.toLowerCase() === storedIso)
+      : undefined;
+    if (byStoredIso) {
+      apply(byStoredIso);
+      return;
+    }
+
+    const byPathIso = initialIsoCode
       ? countries.find(
-          (c) =>
-            c.isoCode?.toLowerCase() === initialIsoCode.toLowerCase(),
+          (c) => c.isoCode?.toLowerCase() === initialIsoCode.toLowerCase(),
         )
       : undefined;
-    const preferred = byIso ?? countries[0];
-    setCountryIdState(preferred.id);
-    writeKey(KEYS.country, preferred.id);
-    const firstStore = preferred.stores?.[0] ?? null;
-    setStoreIdState(firstStore?.id ?? null);
-    writeKey(KEYS.store, firstStore?.id ?? null);
+    if (byPathIso) {
+      apply(byPathIso);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      let detected: SelectorCountry | undefined;
+      try {
+        const res = await fetch("https://ipapi.co/json/", {
+          signal: AbortSignal.timeout(4000),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { country_code?: string };
+          const iso = (data.country_code ?? "").toLowerCase();
+          if (iso) {
+            detected = countries.find(
+              (c) => c.isoCode?.toLowerCase() === iso,
+            );
+          }
+        }
+      } catch {
+        /* offline or blocked — fall back below */
+      }
+      if (cancelled) return;
+      apply(detected ?? countries[0]);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [countries, countryId, initialIsoCode]);
 
   const country = useMemo(

@@ -1609,7 +1609,8 @@ export const coupons = {
     return request<OrgDoc>("POST", "/coupons", dto, { context: "admin" });
   },
   list() {
-    return request<unknown>("GET", "/coupons", undefined, {
+    const companyId = getCompanyId() ?? "";
+    return request<unknown>("GET", `/coupons${qs({ companyId })}`, undefined, {
       context: "admin",
     }).then((x) => asArray<OrgDoc>(x));
   },

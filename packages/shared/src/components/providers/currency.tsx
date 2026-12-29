@@ -1,18 +1,12 @@
 ﻿/**
- * CurrencyProvider — manages the active display/charge currency for the
- * entire Labi storefront.
+ * CurrencyProvider — country-driven display currency (backend-v2 model).
  *
- * On first mount, it calls GET /v1/geo/context to detect the visitor's
- * country and fetch live FX rates + the admin-configured settings (enabled
- * currencies, FX buffer %).  The result is cached by TanStack Query for 4 h,
- * matching the backend's BullMQ FX-refresh interval.
- *
- * Manual override: the customer can change currency via the CurrencySwitcher.
- * The choice is stored in a `labi_currency` cookie so it survives page reloads
- * without requiring another API call.
- *
- * All monetary formatting goes through `formatAmount(ngnKobo)` — no component
- * should call the legacy `formatPrice()` from products.ts directly.
+ * backend-v2 has no geo/FX endpoint: each country carries its own currency
+ * and the catalogue returns per-variant priceMinorUnits + currency. The
+ * active currency therefore follows the selected country (StoreScopeProvider)
+ * with a manual override limited to enabled countries' currencies. Amounts
+ * stay minor units end to end; conversion across currencies is intentionally
+ * not performed (doc 19, decision D4).
  */
 
 import {
@@ -24,19 +18,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { geo } from "../../lib/api.ts";
+import { useStoreScope } from "./scope.tsx";
 import {
-  formatAmount as pureFormatAmount,
   FALLBACK_RATES,
-  readCurrencyCookie,
-  writeCurrencyCookie,
+  formatAmount as pureFormatAmount,
   getRateForCurrency,
   type CurrencyRate,
 } from "../../lib/currency.ts";
-import { formatPrice } from "../../lib/products.ts";
-
-// ── Context type ───────────────────────────────────────────────────────────────
 
 export type CurrencyContextValue = {
   activeCurrency: string;
@@ -46,74 +34,79 @@ export type CurrencyContextValue = {
   isLoading: boolean;
   staleRates: boolean;
   setCurrency: (code: string) => void;
-  /**
-   * Converts an NGN-kobo amount to the active (or specified) currency string.
-   *
-   * @param ngnKobo - Amount in NGN kobo (100 kobo = ₦1)
-   * @param currency - Override currency; defaults to activeCurrency
-   *
-   * While loading, falls back to formatPrice(ngnKobo / 100) for NGN amounts.
-   */
+  /** Formats a backend minor-units amount in the active currency. */
   formatAmount: (ngnKobo: number, currency?: string) => string;
 };
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
-// ── Provider ───────────────────────────────────────────────────────────────────
+const OVERRIDE_KEY = "labi_currency";
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
-  // Seed from cookie so first render is already correct (avoids flash of NGN)
-  const [activeCurrency, setActiveCurrencyState] = useState<string>(
-    () => readCurrencyCookie() ?? "NGN",
-  );
+  const { countries, country, currency } = useStoreScope();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["geo-context"],
-    queryFn: () => geo.getContext(),
-    staleTime: 4 * 60 * 60 * 1000, // 4 hours — matches backend FX refresh cron
-    gcTime: 24 * 60 * 60 * 1000, // keep in localStorage for 24 h
-    retry: 1,
-    refetchOnWindowFocus: false,
+  const [override, setOverride] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(OVERRIDE_KEY);
+    } catch {
+      return null;
+    }
   });
 
-  // Once geo data arrives, apply the detected currency ONLY when the user
-  // hasn't already made a manual choice (no cookie override).
-  useEffect(() => {
-    if (data && !readCurrencyCookie()) {
-      setActiveCurrencyState(data.currency);
-    }
-  }, [data]);
+  const enabledCurrencies = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of countries) if (c.currency) set.add(c.currency);
+    if (set.size === 0) set.add("NGN");
+    return [...set];
+  }, [countries]);
 
-  const rates: CurrencyRate[] = data?.rates ?? FALLBACK_RATES;
-  const enabledCurrencies: string[] = data?.enabledCurrencies ?? ["NGN"];
-  const fxBuffer: number = data?.fxBuffer ?? 2;
-  const staleRates: boolean = data?.staleRates ?? false;
+  // A country switch resets an override the new country does not allow.
+  useEffect(() => {
+    if (override && !enabledCurrencies.includes(override)) {
+      setOverride(null);
+      try {
+        localStorage.removeItem(OVERRIDE_KEY);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [enabledCurrencies, override]);
+
+  const activeCurrency = useMemo(
+    () =>
+      override && enabledCurrencies.includes(override)
+        ? override
+        : (currency ?? "NGN"),
+    [override, enabledCurrencies, currency],
+  );
+
+  const rates: CurrencyRate[] = useMemo(() => {
+    // Rate 1 keeps the minor-units formatter honest: backend-v2 prices are
+    // already expressed in the store's currency.
+    return enabledCurrencies.map((code) => ({
+      currency: code,
+      rate: 1,
+      symbol: getRateForCurrency(FALLBACK_RATES, code).symbol,
+      flag: getRateForCurrency(FALLBACK_RATES, code).flag,
+    }));
+  }, [enabledCurrencies]);
 
   const setCurrency = useCallback((code: string) => {
-    setActiveCurrencyState(code);
-    writeCurrencyCookie(code);
+    setOverride(code);
+    try {
+      localStorage.setItem(OVERRIDE_KEY, code);
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   const formatAmount = useCallback(
-    (ngnKobo: number, currency?: string): string => {
-      const c = currency ?? activeCurrency;
-      // While loading fall back to raw NGN display for NGN amounts
-      if (isLoading && c === "NGN") {
-        return formatPrice(ngnKobo / 100);
-      }
-      const rateEntry = getRateForCurrency(rates, c);
-      return pureFormatAmount(
-        ngnKobo,
-        c,
-        rateEntry.rate,
-        // fxBuffer is a spread applied to foreign-currency conversions only.
-        // For NGN prices the rate is always 1 and no buffer should be added —
-        // otherwise ₦75,000 displays as ₦76,500 (at 2% buffer).
-        c === "NGN" ? 0 : fxBuffer,
-        rateEntry.symbol,
-      );
+    (ngnKobo: number, currencyCode?: string): string => {
+      const code = currencyCode ?? activeCurrency;
+      const entry = getRateForCurrency(rates, code);
+      return pureFormatAmount(ngnKobo, code, 1, 0, entry.symbol);
     },
-    [activeCurrency, rates, fxBuffer, isLoading],
+    [activeCurrency, rates],
   );
 
   const value = useMemo<CurrencyContextValue>(
@@ -121,9 +114,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       activeCurrency,
       rates,
       enabledCurrencies,
-      fxBuffer,
-      isLoading,
-      staleRates,
+      fxBuffer: 0,
+      isLoading: false,
+      staleRates: false,
       setCurrency,
       formatAmount,
     }),
@@ -131,9 +124,6 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       activeCurrency,
       rates,
       enabledCurrencies,
-      fxBuffer,
-      isLoading,
-      staleRates,
       setCurrency,
       formatAmount,
     ],
@@ -145,8 +135,6 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     </CurrencyContext.Provider>
   );
 }
-
-// ── Hook ───────────────────────────────────────────────────────────────────────
 
 export function useCurrency(): CurrencyContextValue {
   const ctx = useContext(CurrencyContext);

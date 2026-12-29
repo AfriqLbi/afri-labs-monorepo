@@ -15,61 +15,220 @@ import {
   adminCatalog,
   lookbook,
   adminLookbook,
+  type Paginated,
+  type ApiProduct,
 } from "../lib/api.ts";
+import {
+  catalogue as v2Catalogue,
+  customRequests as v2CustomRequests,
+  delivery as v2Delivery,
+  lookbooks as v2Lookbooks,
+  measurements as v2Measurements,
+  orders as v2Orders,
+  payments as v2Payments,
+  type ProductListItem,
+  type VariantView,
+} from "../lib/api-v2.ts";
+import {
+  cachedVariants,
+  emptyPage,
+  readCartMeta,
+  rememberVariants,
+  seedCartMeta,
+  toApiCategories,
+  toApiCustomOrder,
+  toApiMeasurementProfile,
+  toApiOrder,
+  toApiProduct,
+  toOrderReference,
+} from "../lib/api-adapters.ts";
+import { useStoreScope } from "../components/providers/scope.tsx";
 
 // ── Catalog ───────────────────────────────────────────────────────────────────
+// backend-v2 store-scoped catalogue with client-side filters that the API
+// does not expose yet (price band, sort, pagination).
 
-export function useProducts(
-  params?: Parameters<typeof catalog.listProducts>[0],
-) {
+type ProductListParams = Parameters<typeof catalog.listProducts>[0];
+
+function paginate<T>(items: T[], page = 1, limit = 24): Paginated<T> {
+  const total = items.length;
+  const pages = Math.max(1, Math.ceil(total / Math.max(1, limit)));
+  const current = Math.min(Math.max(1, page), pages);
+  return {
+    items: items.slice((current - 1) * limit, current * limit),
+    total,
+    page: current,
+    limit,
+    pages,
+  };
+}
+
+export function useProducts(params?: ProductListParams) {
+  const { storeId } = useStoreScope();
   return useQuery({
-    queryKey: ["products", params],
-    queryFn: () => catalog.listProducts(params),
-    staleTime: 5 * 60_000, // 5 minutes — product catalog changes infrequently
+    queryKey: ["products", storeId, params],
+    queryFn: async (): Promise<Paginated<ApiProduct>> => {
+      if (!storeId) return emptyPage<ApiProduct>();
+      const items = await v2Catalogue.listProducts(storeId, {
+        q: params?.q,
+        category: params?.categorySlug,
+        limit: 200,
+      });
+
+      const minMinor =
+        params?.min != null ? params.min * 100 : Number.NEGATIVE_INFINITY;
+      const maxMinor =
+        params?.max != null ? params.max * 100 : Number.POSITIVE_INFINITY;
+
+      const filtered = items.filter((item) => {
+        const price = item.fromPriceMinorUnits ?? Number.POSITIVE_INFINITY;
+        return price >= minMinor && price <= maxMinor;
+      });
+
+      const mapped = filtered.map((item) => toApiProduct(item));
+      const sorted = [...mapped].sort((a, b) => {
+        if (params?.sort === "price_asc") return a.price - b.price;
+        if (params?.sort === "price_desc") return b.price - a.price;
+        if (params?.sort === "name_asc") return a.title.localeCompare(b.title);
+        return 0;
+      });
+
+      return paginate(sorted, params?.page ?? 1, params?.limit ?? 24);
+    },
+    staleTime: 5 * 60_000,
     gcTime: 24 * 60 * 60_000,
+    enabled: Boolean(storeId),
   });
 }
 
 export function useProduct(slug: string) {
+  const { storeId } = useStoreScope();
   return useQuery({
-    queryKey: ["product", slug],
-    queryFn: () => catalog.getProduct(slug),
+    queryKey: ["product", storeId, slug],
+    queryFn: async (): Promise<{
+      product: ApiProduct;
+      similar: ApiProduct[];
+      variants: VariantView[];
+    }> => {
+      const empty = { product: null, similar: [], variants: [] } as never;
+      if (!storeId || !slug) return empty;
+
+      let doc: Record<string, unknown> | null = null;
+      try {
+        const res = await v2Catalogue.getProductBySlug(storeId, slug);
+        doc = res.data;
+      } catch {
+        doc = null;
+      }
+
+      let item: ProductListItem | null = null;
+      if (!doc) {
+        // The route may carry the store-product ObjectId when a product has no
+        // slug — find it inside the store listing instead.
+        const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+        item =
+          items.find((p) => p._id === slug || p.slug === slug) ??
+          items.find((p) => p.slug?.endsWith(slug)) ??
+          null;
+        if (!item) return empty;
+      }
+
+      const productId = item?._id ?? String(doc?.["_id"] ?? "");
+      const variants = productId
+        ? await v2Catalogue
+            .listVariants(storeId, productId)
+            .catch(() => [] as VariantView[])
+        : [];
+      if (productId && variants.length > 0) {
+        rememberVariants(productId, variants);
+      }
+
+      const list = item
+        ? [item]
+        : [
+            {
+              _id: productId,
+              storeId,
+              countryId: String(doc?.["countryId"] ?? ""),
+              masterProductId: String(doc?.["masterProductId"] ?? ""),
+              name: String(doc?.["name"] ?? ""),
+              slug: (doc?.["slug"] as string | null) ?? slug,
+              images: (doc?.["images"] as string[]) ?? [],
+              imageUrls: (doc?.["imageUrls"] as string[]) ?? [],
+              isActive: true,
+              position: Number(doc?.["position"] ?? 0),
+              fromPriceMinorUnits:
+                (variants[0]?.priceMinorUnits as number | null) ?? null,
+              currency: variants[0]?.currency ?? null,
+              totalAvailableStock:
+                variants.reduce((sum, v) => sum + (v.availableStock ?? 0), 0) ??
+                0,
+              inStock: variants.some((v) => v.inStock),
+            } satisfies ProductListItem,
+          ];
+
+      const product = toApiProduct(list[0], variants);
+      if (variants.length > 0) {
+        product.sizes = product.sizes.length ? product.sizes : ["One Size"];
+        // Record display data so the cart drawer can render this product's
+        // lines straight after an add-to-cart.
+        seedCartMeta(
+          { _id: product._id, title: product.title, images: product.images },
+          variants,
+        );
+      }
+
+      const others = (
+        await v2Catalogue.listProducts(storeId, { limit: 8 })
+      ).filter((p) => p._id !== productId);
+      return {
+        product,
+        similar: others.slice(0, 4).map((p) => toApiProduct(p)),
+        variants,
+      };
+    },
     staleTime: 5 * 60_000,
     gcTime: 24 * 60 * 60_000,
-    enabled: !!slug,
+    enabled: Boolean(slug),
   });
 }
 
 export function useCategories(type?: "category" | "section") {
+  const { storeId } = useStoreScope();
+  void type;
   return useQuery({
-    queryKey: ["categories", type],
-    queryFn: () => catalog.listCategories(type),
-    staleTime: 10 * 60_000, // 10 minutes — categories barely change
+    queryKey: ["categories", storeId],
+    queryFn: async () => {
+      if (!storeId) return [];
+      const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+      return toApiCategories(items);
+    },
+    staleTime: 10 * 60_000,
     gcTime: 24 * 60 * 60_000,
+    enabled: Boolean(storeId),
   });
 }
 
 // ── Orders ────────────────────────────────────────────────────────────────────
+// backend-v2 reads orders by id with a user or guest JWT; a customer-facing
+// "my orders" list endpoint does not exist yet, so that hook resolves empty
+// until it is ported.
 
 export function useMyOrders(page = 1) {
   return useQuery({
     queryKey: ["my-orders", page],
-    queryFn: () => orders.mine(page),
+    queryFn: async (): Promise<Paginated<import("../lib/api.ts").ApiOrder>> =>
+      emptyPage(),
     staleTime: 0,
-    // Poll every 30s so production stage badges update without a manual refresh.
-    refetchInterval: 30_000,
-    meta: { persist: false }, // personal data — never write to localStorage
+    meta: { persist: false },
   });
 }
 
 export function useOrder(id: string, linkToken?: string) {
   return useQuery({
     queryKey: ["order", id, linkToken],
-    queryFn: () => orders.get(id, linkToken),
+    queryFn: async () => toApiOrder(await v2Orders.get(id, linkToken)),
     staleTime: 0,
-    // Poll every 20s on the order detail / tracking page so stage changes
-    // (set by admin) appear quickly for both guests and logged-in customers.
-    // Stops polling once the order reaches a terminal state.
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       const TERMINAL = new Set([
@@ -99,15 +258,18 @@ const ORDER_STATUS_TERMINAL = new Set([
 ]);
 
 /**
- * Used by the checkout confirmation page. Polls the public reference-lookup
- * endpoint until the order reaches a terminal status (payment confirmed by
- * the webhook) or ~45s elapse. Returns minimal status data only.
+ * Used by the checkout confirmation page. backend-v2 confirms payment through
+ * the payments status endpoint; polling stops at a terminal payment state or
+ * after ~45s.
  */
 export function useOrderByReference(ref: string | null) {
   const startRef = useRef(Date.now());
   return useQuery({
     queryKey: ["order-by-ref", ref],
-    queryFn: () => orders.getByReference(ref!),
+    queryFn: async () =>
+      toOrderReference(
+        (await v2Payments.statusByReference(ref!)) as Record<string, unknown>,
+      ),
     enabled: !!ref,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
@@ -124,21 +286,26 @@ export function useOrderByReference(ref: string | null) {
 export function useOrderProductionHistory(orderId: string) {
   return useQuery({
     queryKey: ["production-history", orderId],
-    queryFn: () => orders.getProductionHistory(orderId),
-    staleTime: 0, // always considered stale so invalidation always re-fetches
+    queryFn: async (): Promise<{
+      currentStage: string | null;
+      history: import("../lib/api.ts").ProductionLogEntry[];
+    }> => ({ currentStage: null, history: [] }),
+    staleTime: 0,
     enabled: !!orderId,
   });
 }
 
 // ── Custom Orders ─────────────────────────────────────────────────────────────
+// backend-v2 models these as custom requests + quotes. A customer-facing list
+// route is not exposed yet; the detail read falls back to the staff token.
 
 export function useMyCustomOrders(page = 1) {
   return useQuery({
     queryKey: ["my-custom-orders", page],
-    queryFn: () => customOrders.mine(page),
+    queryFn: async (): Promise<
+      Paginated<import("../lib/api.ts").ApiCustomOrder>
+    > => emptyPage(),
     staleTime: 0,
-    // Poll every 30s so in_production status and stage changes are visible
-    // without the customer needing to refresh.
     refetchInterval: 30_000,
   });
 }
@@ -146,7 +313,8 @@ export function useMyCustomOrders(page = 1) {
 export function useCustomOrder(id: string) {
   return useQuery({
     queryKey: ["custom-order", id],
-    queryFn: () => customOrders.get(id),
+    queryFn: async () =>
+      toApiCustomOrder(await v2CustomRequests.get(id) as never),
     staleTime: 30_000,
     enabled: !!id,
   });
@@ -157,7 +325,10 @@ export function useCustomOrder(id: string) {
 export function useMeasurementProfiles() {
   return useQuery({
     queryKey: ["measurement-profiles"],
-    queryFn: () => measurements.list(),
+    queryFn: async () =>
+      (await v2Measurements.mine()).map((profile) =>
+        toApiMeasurementProfile(profile as never),
+      ),
     staleTime: 60_000,
   });
 }
@@ -474,7 +645,23 @@ export function useAdminUpdateCustomOrderProductionStage() {
 export function useLookbook() {
   return useQuery({
     queryKey: ["lookbook"],
-    queryFn: () => lookbook.list(),
+    queryFn: async () => {
+      const items = await v2Lookbooks.list();
+      return items.map((item) => {
+        const record = item as unknown as Record<string, unknown>;
+        const title = String(record["title"] ?? "");
+        const cover = (record["coverImageUrl"] as string | null) ?? "";
+        return {
+          _id: String(record["_id"] ?? ""),
+          title,
+          description: (record["description"] as string | null) ?? null,
+          coverImageUrl: (record["coverImageUrl"] as string | null) ?? null,
+          // The original page reads imageUrl / season on every card.
+          imageUrl: cover || (record["imageUrl"] as string | undefined) || "",
+          season: (record["season"] as string | undefined) ?? title,
+        };
+      });
+    },
     staleTime: 10 * 60_000,
     gcTime: 24 * 60 * 60_000,
   });
@@ -538,6 +725,8 @@ export function useAdminReorderLookbook() {
 }
 
 // ── Shipping estimate ─────────────────────────────────────────────────────────
+// backend-v2 delivery: pick the store country's first active method and price
+// it through the public calculate-fee endpoint.
 
 import { adminShipping, shipping } from "../lib/api.ts";
 
@@ -546,14 +735,49 @@ export function useShippingEstimate(
   cartId?: string,
   pickup?: boolean,
 ) {
+  void cartId;
+  void pickup;
   return useQuery({
-    queryKey: ["shipping-estimate", address, cartId, pickup],
-    queryFn: () =>
-      shipping.estimate({
-        address: address!,
-        cartId,
-        pickup,
-      }),
+    queryKey: ["shipping-estimate", address],
+    queryFn: async (): Promise<import("../lib/api.ts").ShippingEstimateResult> => {
+      const methods = await v2Delivery.listMethods();
+      const method = methods.find((m) => m["isActive"] !== false) ?? methods[0];
+      if (!method) {
+        return {
+          status: "NO_ZONE",
+          message: "Delivery is not configured for this destination yet.",
+        };
+      }
+      try {
+        const fee = await v2Delivery.calculateFee({
+          deliveryMethodId: String(method["_id"]),
+          deliveryAddress: { countryCode: address?.country },
+          weightGrams: 1500,
+          orderValueMinorUnits: 0,
+        });
+        const record = fee as Record<string, unknown>;
+        const amount = Number(
+          record["feeMinorUnits"] ?? record["deliveryFee"] ?? record["amount"] ?? 0,
+        );
+        return {
+          status: "CALCULATED",
+          zone: String(method["name"] ?? "Delivery"),
+          fee: {
+            currency: String(record["currency"] ?? method["currency"] ?? "NGN"),
+            amount,
+          },
+          source: "delivery-method",
+          chargeableWeightGrams: null,
+          etaDays: null,
+          customerNote: null,
+        };
+      } catch {
+        return {
+          status: "NO_ZONE",
+          message: "Delivery is not configured for this destination yet.",
+        };
+      }
+    },
     enabled: !!address?.country,
     staleTime: 60_000,
     retry: 1,

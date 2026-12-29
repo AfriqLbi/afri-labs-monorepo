@@ -1,12 +1,13 @@
 ﻿/**
- * Auth Providers — httpOnly cookie auth on .labiafrica.com
+ * Auth Providers — backend-v2 bearer-token auth.
  *
- * labiafrica.com (frontend) and api.labiafrica.com (backend) share the same
- * root domain. Cookies with domain=".labiafrica.com" are sent automatically
- * by the browser on every request — no tokens in localStorage.
+ * backend-v2 issues { accessToken, refreshToken } from POST /auth/login and
+ * authenticates every protected route with an Authorization: Bearer header.
+ * Customer and staff sessions live in separate localStorage namespaces
+ * (labi_at / labi_admin_at) so both can coexist in one browser.
  *
- * The user profile (id, name, email, role) is cached in localStorage so the
- * UI renders instantly on page refresh without waiting for /auth/me.
+ * The public surface matches the original provider exactly — user carries
+ * { id, name, email, phone, role } — so no storefront or admin page changes.
  */
 
 import {
@@ -21,26 +22,52 @@ import {
   useImperativeHandle,
   type ReactNode,
 } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import {
   auth as apiAuth,
   adminAuth as apiAdminAuth,
+  cart as apiCart,
+  isStaffUser,
   onCustomerSessionExpired,
   onAdminSessionExpired,
-  markCustomerSessionActive,
-  markAdminSessionActive,
-  type AuthUser,
-} from "../../lib/api.ts";
-import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
+  clearTokens,
+  getAccessToken,
+  saveGuestJwt,
+  userName as v2UserName,
+  userRole as v2UserRole,
+  type AuthUser as V2AuthUser,
+} from "../../lib/api-v2.ts";
 
-// ── localStorage helpers ───────────────────────────────────────────────────────
-// Stores the user profile (id, name, email, role) so the UI renders instantly
+// ── localStorage profile cache ───────────────────────────────────────────────
 
 const USER_KEY = "labi_user";
 const ADMIN_USER_KEY = "labi_admin_user";
 
-function readUser(key: string): AuthUser | null {
+/** Legacy user shape consumed by every original page. */
+export type AuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  role: string;
+};
+
+function toLegacyUser(user: V2AuthUser | null): AuthUser | null {
+  if (!user) return null;
+  const id = String(user._id ?? user.id ?? "");
+  return {
+    id,
+    name: v2UserName(user),
+    email: user.email,
+    phone: null,
+    role: v2UserRole(user),
+  };
+}
+
+function readUser(key: string, ns: "customer" | "admin"): AuthUser | null {
   try {
+    if (!getAccessToken(ns)) return null;
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as AuthUser) : null;
   } catch {
@@ -64,13 +91,13 @@ function clearUser(key: string): void {
   }
 }
 
-// ── Context types ──────────────────────────────────────────────────────────────
+// ── Context types (unchanged) ─────────────────────────────────────────────────
 
 type AuthContextValue = {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, totpCode?: string) => Promise<void>;
   register: (
     name: string,
     email: string,
@@ -87,40 +114,48 @@ type AdminAuthContextValue = {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** Primary role string for display (e.g. "super_admin", "store_manager"). */
+  primaryRole: string;
+  /** All role strings the admin user holds. */
+  roles: string[];
+  login: (email: string, password: string, totpCode?: string) => Promise<void>;
   logout: () => Promise<void>;
 };
-
-// ── Contexts ───────────────────────────────────────────────────────────────────
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
+const NavigateCapture = forwardRef<ReturnType<typeof useNavigate> | null>(
+  (_props, ref) => {
+    const navigate = useNavigate();
+    useImperativeHandle(ref, () => navigate, [navigate]);
+    return null;
+  },
+);
+NavigateCapture.displayName = "NavigateCapture";
+
 // ── Customer AuthProvider ──────────────────────────────────────────────────────
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // Hydrate synchronously from localStorage so RequireAuth never sees
-  // isLoading=true with no user on page refresh or tab navigation.
-  const [user, setUser] = useState<AuthUser | null>(() => readUser(USER_KEY));
+  const [user, setUser] = useState<AuthUser | null>(() =>
+    readUser(USER_KEY, "customer"),
+  );
   const [isLoading, setLoad] = useState(true);
   const navigateRef = useRef<ReturnType<typeof useNavigate> | null>(null);
 
-  // Background verify — confirm the stored token is still valid.
-  // Skip entirely if no user is cached — a guest has no cookie to verify,
-  // so calling auth/me would just produce a wasteful 401 on every page load.
   useEffect(() => {
-    const cached = readUser(USER_KEY);
+    const cached = readUser(USER_KEY, "customer");
     if (!cached) {
-      // No cached session — skip the round-trip, immediately mark done
       setLoad(false);
       return;
     }
     apiAuth
-      .me("none")
-      .then((u) => {
-        setUser(u);
-        writeUser(USER_KEY, u);
-        markCustomerSessionActive();
+      .me("customer")
+      .then((raw) => {
+        const next = toLegacyUser(raw);
+        setUser(next);
+        if (next) writeUser(USER_KEY, next);
+        else clearUser(USER_KEY);
       })
       .catch(() => {
         clearUser(USER_KEY);
@@ -142,29 +177,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const data = await apiAuth.login({ email, password });
-    setUser(data.user);
-    writeUser(USER_KEY, data.user);
-    markCustomerSessionActive();
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string, totpCode?: string) => {
+      const { user: raw } = await apiAuth.login(
+        { email, password, totpCode },
+        "customer",
+      );
+      const next = toLegacyUser(raw);
+      if (!next) throw new Error("Signed in, but the profile was empty.");
+      setUser(next);
+      writeUser(USER_KEY, next);
+      // Merge any guest cart built before signing in.
+      try {
+        const storeId = localStorage.getItem("labi_store_id");
+        if (storeId) await apiCart.merge(storeId);
+      } catch {
+        /* guest cart absent — fine */
+      }
+    },
+    [],
+  );
 
   const register = useCallback(
-    async (name: string, email: string, password: string, phone?: string) => {
-      const data = await apiAuth.register({ name, email, password, phone });
-      setUser(data.user);
-      writeUser(USER_KEY, data.user);
-      markCustomerSessionActive();
+    async (
+      name: string,
+      email: string,
+      password: string,
+      _phone?: string,
+    ) => {
+      const parts = name.trim().split(/\s+/).filter(Boolean);
+      const firstName = parts[0] ?? "";
+      const lastName = parts.slice(1).join(" ") || firstName;
+      const { user: raw } = await apiAuth.register({
+        email,
+        firstName,
+        lastName,
+        password,
+      });
+      const next = toLegacyUser(raw);
+      if (next) {
+        setUser(next);
+        writeUser(USER_KEY, next);
+      }
     },
     [],
   );
 
   const logout = useCallback(async () => {
-    try {
-      await apiAuth.logout();
-    } catch {
-      /* expired — ignore */
-    }
+    await apiAuth.logout("customer");
     clearUser(USER_KEY);
     setUser(null);
     toast.success("Signed out");
@@ -209,37 +269,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() =>
-    readUser(ADMIN_USER_KEY),
+    readUser(ADMIN_USER_KEY, "admin"),
   );
+  const [rawRoles, setRawRoles] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem("labi_admin_roles");
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isLoading, setLoad] = useState(true);
   const navigateRef = useRef<ReturnType<typeof useNavigate> | null>(null);
 
+  const saveRoles = (roles: string[]) => {
+    setRawRoles(roles);
+    try {
+      localStorage.setItem("labi_admin_roles", JSON.stringify(roles));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const clearRoles = () => {
+    setRawRoles([]);
+    try {
+      localStorage.removeItem("labi_admin_roles");
+    } catch {
+      /* ignore */
+    }
+  };
+
   useEffect(() => {
-    const cached = readUser(ADMIN_USER_KEY);
+    const cached = readUser(ADMIN_USER_KEY, "admin");
     if (!cached) {
-      // No cached admin session — skip the round-trip entirely.
-      // On storefront pages this prevents a pointless 401 to admin/auth/me
-      // on every visitor's page load.
       setLoad(false);
       return;
     }
     apiAdminAuth
-      .me("none")
-      .then((u) => {
-        setUser(u);
-        writeUser(ADMIN_USER_KEY, u);
-        markAdminSessionActive();
+      .me()
+      .then((raw) => {
+        const next = toLegacyUser(raw);
+        setUser(next);
+        if (next) {
+          writeUser(ADMIN_USER_KEY, next);
+          saveRoles((raw.roles ?? []).map((r) => r.role));
+        } else {
+          clearUser(ADMIN_USER_KEY);
+          clearRoles();
+        }
       })
       .catch(() => {
         clearUser(ADMIN_USER_KEY);
+        clearRoles();
         setUser(null);
       })
       .finally(() => setLoad(false));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     onAdminSessionExpired(() => {
       clearUser(ADMIN_USER_KEY);
+      clearRoles();
       setUser(null);
       toast.error("Admin session expired. Please sign in again.");
       try {
@@ -248,29 +339,47 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         window.location.href = "/login";
       }
     });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const login = useCallback(async (email: string, password: string) => {
-    const data = await apiAdminAuth.login({ email, password });
-    setUser(data.user);
-    writeUser(ADMIN_USER_KEY, data.user);
-    markAdminSessionActive();
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string, totpCode?: string) => {
+      const { user: raw } = await apiAdminAuth.login({
+        email,
+        password,
+        totpCode,
+      });
+      if (!isStaffUser(raw)) {
+        clearTokens("admin");
+        throw new Error("This account has no staff roles.");
+      }
+      const next = toLegacyUser(raw);
+      if (!next) throw new Error("Signed in, but the profile was empty.");
+      setUser(next);
+      writeUser(ADMIN_USER_KEY, next);
+      saveRoles((raw.roles ?? []).map((r) => r.role));
+    },
+    [],
+  );
 
   const logout = useCallback(async () => {
-    try {
-      await apiAdminAuth.logout();
-    } catch {
-      /* ignore */
-    }
+    await apiAdminAuth.logout();
     clearUser(ADMIN_USER_KEY);
+    clearRoles();
     setUser(null);
     toast.success("Admin signed out");
   }, []);
 
   const value = useMemo<AdminAuthContextValue>(
-    () => ({ user, isAuthenticated: user !== null, isLoading, login, logout }),
-    [user, isLoading, login, logout],
+    () => ({
+      user,
+      isAuthenticated: user !== null,
+      isLoading,
+      primaryRole: user?.role ?? "",
+      roles: rawRoles,
+      login,
+      logout,
+    }),
+    [user, rawRoles, isLoading, login, logout],
   );
 
   return (
@@ -281,18 +390,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// ── NavigateCapture helper ─────────────────────────────────────────────────────
-
-const NavigateCapture = forwardRef<ReturnType<typeof useNavigate> | null>(
-  (_props, ref) => {
-    const navigate = useNavigate();
-    useImperativeHandle(ref, () => navigate, [navigate]);
-    return null;
-  },
-);
-NavigateCapture.displayName = "NavigateCapture";
-
-// ── Customer hooks ─────────────────────────────────────────────────────────────
+// ── Hooks ──────────────────────────────────────────────────────────────────────
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
@@ -308,8 +406,6 @@ export function useIsAuthenticated(): boolean {
   return useAuth().isAuthenticated;
 }
 
-// ── Admin hooks ────────────────────────────────────────────────────────────────
-
 export function useAdminAuth(): AdminAuthContextValue {
   const ctx = useContext(AdminAuthContext);
   if (!ctx)
@@ -317,7 +413,7 @@ export function useAdminAuth(): AdminAuthContextValue {
   return ctx;
 }
 
-// ── Drop-in Convex replacements (customer context) ────────────────────────────
+// ── Convex-compat render helpers ──────────────────────────────────────────────
 
 export function Authenticated({ children }: { children: ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth();
@@ -336,3 +432,6 @@ export function AuthLoading({ children }: { children: ReactNode }) {
   if (!isLoading) return null;
   return <>{children}</>;
 }
+
+// Re-exported for the legacy lib/api seam (guest JWT capture at checkout).
+export { saveGuestJwt };

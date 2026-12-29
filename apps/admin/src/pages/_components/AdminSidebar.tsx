@@ -22,16 +22,23 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowLeft,
+  Users,
+  Ticket,
+  Zap,
+  Receipt,
+  Building2,
+  ShoppingBasket,
+  Heart,
 } from "lucide-react";
 import { cn } from "@labi/shared/lib/utils.ts";
 import { useAdminAuth } from "@labi/shared/hooks/use-auth.ts";
+import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import { ScrollArea } from "@labi/shared/components/ui/scroll-area.tsx";
 import { Separator } from "@labi/shared/components/ui/separator.tsx";
 import { Button } from "@labi/shared/components/ui/button.tsx";
 import {
   Avatar,
   AvatarFallback,
-  AvatarImage,
 } from "@labi/shared/components/ui/avatar.tsx";
 import {
   DropdownMenu,
@@ -48,112 +55,6 @@ import {
 type NavItem = { label: string; href: string; icon: React.ReactNode };
 type NavGroup = { group: string; items: NavItem[] };
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    group: "Overview",
-    items: [
-      {
-        label: "Dashboard",
-        href: "/",
-        icon: <LayoutDashboard size={15} />,
-      },
-    ],
-  },
-  {
-    group: "Operations",
-    items: [
-      {
-        label: "Orders",
-        href: "/orders",
-        icon: <ShoppingBag size={15} />,
-      },
-      { label: "POS", href: "/pos", icon: <ShoppingCart size={15} /> },
-      {
-        label: "Returns",
-        href: "/returns",
-        icon: <RotateCcw size={15} />,
-      },
-      {
-        label: "Custom Orders",
-        href: "/custom-orders",
-        icon: <Scissors size={15} />,
-      },
-    ],
-  },
-  {
-    group: "Inventory",
-    items: [
-      {
-        label: "Products",
-        href: "/products",
-        icon: <Package size={15} />,
-      },
-      {
-        label: "Categories",
-        href: "/categories",
-        icon: <Tag size={15} />,
-      },
-      {
-        label: "Transfers",
-        href: "/transfers",
-        icon: <ArrowRightLeft size={15} />,
-      },
-      {
-        label: "Stock Counts",
-        href: "/stock-counts",
-        icon: <ClipboardList size={15} />,
-      },
-    ],
-  },
-  {
-    group: "Organisation",
-    items: [
-      {
-        label: "Countries",
-        href: "/organisation/countries",
-        icon: <Globe size={15} />,
-      },
-      {
-        label: "Stores",
-        href: "/organisation/stores",
-        icon: <Store size={15} />,
-      },
-    ],
-  },
-  {
-    group: "Finance & Reports",
-    items: [
-      {
-        label: "Analytics",
-        href: "/analytics",
-        icon: <BarChart2 size={15} />,
-      },
-      { label: "Currency", href: "/currency", icon: <Coins size={15} /> },
-      {
-        label: "Reports",
-        href: "/reports",
-        icon: <FileBarChart size={15} />,
-      },
-    ],
-  },
-  {
-    group: "Content",
-    items: [
-      {
-        label: "Lookbook",
-        href: "/lookbook",
-        icon: <BookImage size={15} />,
-      },
-      {
-        label: "Production",
-        href: "/production",
-        icon: <Cog size={15} />,
-      },
-      { label: "Shipping", href: "/shipping", icon: <Truck size={15} /> },
-    ],
-  },
-];
-
 const STORAGE_KEY = "labi_admin_sidebar";
 
 export default function AdminSidebar({
@@ -164,6 +65,7 @@ export default function AdminSidebar({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAdminAuth();
+  const rbac = useRbac();
 
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -197,6 +99,244 @@ export default function AdminSidebar({
         .toUpperCase()
         .slice(0, 2)
     : "A";
+
+  // Build nav groups based on RBAC — keep the same group/item shape
+  // but only include items the caller is permitted to see.
+  const NAV_GROUPS: NavGroup[] = [
+    {
+      group: "Overview",
+      items: [
+        {
+          label: "Dashboard",
+          href: "/",
+          icon: <LayoutDashboard size={15} />,
+        },
+      ],
+    },
+    ...(rbac.canManageOrders || rbac.canManageProduction
+      ? [
+          {
+            group: "Operations",
+            items: [
+              ...(rbac.canManageOrders
+                ? [
+                    {
+                      label: "Orders",
+                      href: "/orders",
+                      icon: <ShoppingBag size={15} />,
+                    },
+                    {
+                      label: "Custom Orders",
+                      href: "/custom-orders",
+                      icon: <Scissors size={15} />,
+                    },
+                    {
+                      label: "Returns",
+                      href: "/returns",
+                      icon: <RotateCcw size={15} />,
+                    },
+                  ]
+                : []),
+              ...(rbac.canManagePos
+                ? [{ label: "POS", href: "/pos", icon: <ShoppingCart size={15} /> }]
+                : []),
+              ...(rbac.canManageProduction
+                ? [
+                    {
+                      label: "Production",
+                      href: "/production",
+                      icon: <Cog size={15} />,
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
+    ...(rbac.canManageProducts || rbac.canManageInventory
+      ? [
+          {
+            group: "Catalogue & Inventory",
+            items: [
+              ...(rbac.canManageProducts
+                ? [
+                    {
+                      label: "Products",
+                      href: "/products",
+                      icon: <Package size={15} />,
+                    },
+                    {
+                      label: "Categories",
+                      href: "/categories",
+                      icon: <Tag size={15} />,
+                    },
+                  ]
+                : []),
+              ...(rbac.canManageInventory
+                ? [
+                    {
+                      label: "Transfers",
+                      href: "/transfers",
+                      icon: <ArrowRightLeft size={15} />,
+                    },
+                    {
+                      label: "Stock Counts",
+                      href: "/stock-counts",
+                      icon: <ClipboardList size={15} />,
+                    },
+                    {
+                      label: "Purchase Orders",
+                      href: "/purchase-orders",
+                      icon: <ShoppingBasket size={15} />,
+                    },
+                    {
+                      label: "Suppliers",
+                      href: "/suppliers",
+                      icon: <Building2 size={15} />,
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
+    ...(rbac.canManageOrganisation || rbac.isRegionalManager
+      ? [
+          {
+            group: "Organisation",
+            items: [
+              ...(rbac.canManageOrganisation
+                ? [
+                    {
+                      label: "Countries",
+                      href: "/organisation/countries",
+                      icon: <Globe size={15} />,
+                    },
+                  ]
+                : []),
+              {
+                label: "Stores",
+                href: "/organisation/stores",
+                icon: <Store size={15} />,
+              },
+              ...(rbac.canManageUsers
+                ? [
+                    {
+                      label: "Users",
+                      href: "/users",
+                      icon: <Users size={15} />,
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
+    ...(rbac.canViewAnalytics || rbac.canManageFinance || rbac.canViewReports
+      ? [
+          {
+            group: "Finance & Reports",
+            items: [
+              ...(rbac.canViewAnalytics
+                ? [
+                    {
+                      label: "Analytics",
+                      href: "/analytics",
+                      icon: <BarChart2 size={15} />,
+                    },
+                  ]
+                : []),
+              ...(rbac.canManageFinance
+                ? [
+                    {
+                      label: "Currency",
+                      href: "/currency",
+                      icon: <Coins size={15} />,
+                    },
+                    {
+                      label: "Settlements",
+                      href: "/settlements",
+                      icon: <Receipt size={15} />,
+                    },
+                    {
+                      label: "Expenses",
+                      href: "/expenses",
+                      icon: <Ticket size={15} />,
+                    },
+                    {
+                      label: "Accounting",
+                      href: "/accounting",
+                      icon: <FileBarChart size={15} />,
+                    },
+                  ]
+                : []),
+              ...(rbac.canViewReports
+                ? [
+                    {
+                      label: "Reports",
+                      href: "/reports",
+                      icon: <FileBarChart size={15} />,
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
+    ...(rbac.canManageLookbooks ||
+    rbac.canManageShipping ||
+    rbac.canManageCoupons
+      ? [
+          {
+            group: "Content & Marketing",
+            items: [
+              ...(rbac.canManageLookbooks
+                ? [
+                    {
+                      label: "Lookbook",
+                      href: "/lookbook",
+                      icon: <BookImage size={15} />,
+                    },
+                  ]
+                : []),
+              ...(rbac.canManageShipping
+                ? [
+                    {
+                      label: "Shipping",
+                      href: "/shipping",
+                      icon: <Truck size={15} />,
+                    },
+                    {
+                      label: "Coupons",
+                      href: "/coupons",
+                      icon: <Zap size={15} />,
+                    },
+                    {
+                      label: "Sales Events",
+                      href: "/sales-events",
+                      icon: <Heart size={15} />,
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
+    ...(rbac.isRegionalManager
+      ? [
+          {
+            group: "Loyalty",
+            items: [
+              {
+                label: "Loyalty",
+                href: "/loyalty",
+                icon: <Heart size={15} />,
+              },
+            ],
+          },
+        ]
+      : []),
+  ].filter((g) => g.items.length > 0);
 
   const sidebarWidth = collapsed ? "w-[52px]" : "w-[220px]";
 
@@ -393,7 +533,7 @@ export default function AdminSidebar({
                   className="text-[9px] text-muted-foreground tracking-[0.1em] uppercase mt-0.5 truncate"
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
-                  {user.role.replace("_", " ")}
+                  {rbac.roles[0]?.replace(/_/g, " ") ?? user.role.replace("_", " ")}
                 </p>
               </div>
             )}

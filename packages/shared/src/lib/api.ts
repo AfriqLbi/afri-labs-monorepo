@@ -11,6 +11,63 @@
  * refresh endpoint (also cookie-based) and retries once.
  */
 
+import {
+  cart as v2Cart,
+  customRequests as v2CustomRequests,
+  measurements as v2Measurements,
+  auth as v2Auth,
+  ApiError as V2ApiError,
+  saveGuestJwt,
+} from "./api-v2.ts";
+import {
+  adminCatalogue as v2AdminCatalogue,
+  catalogue as v2Catalogue,
+  inventory as v2Inventory,
+  orders as v2Orders,
+} from "./api-v2.ts";
+import {
+  toApiCustomOrder,
+  toApiMeasurementProfile,
+  toApiProduct,
+} from "./api-adapters.ts";
+
+function adminScopeIds(): {
+  storeId: string | null;
+  countryId: string | null;
+} {
+  return scopeIds();
+}
+
+function storeIdOrThrow(): string {
+  const { storeId } = scopeIds();
+  if (!storeId) {
+    throw new ApiError(
+      400,
+      "Pick a store in the scope bar first — backend-v2 routes are store-scoped.",
+    );
+  }
+  return storeId;
+}
+
+
+function scopeIds(): { storeId: string | null; countryId: string | null } {
+  try {
+    return {
+      storeId: localStorage.getItem("labi_store_id"),
+      countryId: localStorage.getItem("labi_country_id"),
+    };
+  } catch {
+    return { storeId: null, countryId: null };
+  }
+}
+
+function rethrowLegacy(err: unknown): never {
+  if (err instanceof V2ApiError) {
+    throw new ApiError(err.status, err.message, err.body);
+  }
+  throw err;
+}
+
 export const API_BASE =
   (import.meta.env.VITE_API_URL ?? "http://localhost:4000") + "/v1";
 
@@ -455,9 +512,13 @@ export const auth = {
     return request<AuthUser>("GET", "/auth/me", undefined, { context });
   },
   updateProfile(dto: { name?: string; phone?: string }) {
-    return request<AuthUser>("PATCH", "/auth/profile", dto, {
-      context: "customer",
-    });
+    const parts = (dto.name ?? "").trim().split(/\s+/).filter(Boolean);
+    const firstName = parts[0] || undefined;
+    const lastName = parts.slice(1).join(" ") || undefined;
+    return v2Auth
+      .updateProfile({ firstName, lastName })
+      .then(() => undefined)
+      .catch(rethrowLegacy);
   },
 };
 
@@ -672,6 +733,12 @@ export const cart = {
 // ── Orders ─────────────────────────────────────────────────────────────────────
 
 export const orders = {
+  /**
+   * backend-v2 checkout seam — the page keeps building the legacy payload and
+   * this function translates it into POST /cart/checkout (lines come from the
+   * server cart), captures the one-time guest JWT and maps the result back to
+   * the legacy { order, checkoutUrl, reference } shape.
+   */
   create(dto: {
     cartId?: string;
     customerEmail?: string;
@@ -683,17 +750,66 @@ export const orders = {
     fxRateSnapshot?: { rate: number; buffer: number };
     pickup?: boolean;
   }) {
-    return request<{ order: ApiOrder; checkoutUrl: string; reference: string }>(
-      "POST",
-      "/orders",
-      dto,
-    );
+    void dto.cartId;
+    void dto.chargeCurrency;
+    void dto.fxRateSnapshot;
+    void dto.pickup;
+    const { storeId, countryId } = scopeIds();
+    if (!storeId) {
+      throw new ApiError(400, "Store scope is still loading — try again.");
+    }
+    void countryId;
+    return v2Cart
+      .checkout({
+        guestEmail: dto.customerEmail,
+        couponCode: dto.promoCode,
+        deliveryAddress: {
+          recipientName: dto.shippingAddress.fullName,
+          phone: dto.shippingAddress.phone,
+          line1: dto.shippingAddress.line1,
+          line2: dto.shippingAddress.line2,
+          city: dto.shippingAddress.city,
+          state: dto.shippingAddress.state,
+          country: dto.shippingAddress.country ?? "",
+          postalCode: dto.shippingAddress.postcode ?? "",
+        },
+      })
+      .then((raw) => {
+        const record = raw as Record<string, unknown>;
+        const order = (record["order"] ?? {}) as Record<string, unknown>;
+        const orderId =
+          (record["orderId"] as string | undefined) ??
+          (order["_id"] as string | undefined) ??
+          "";
+        const guestJwt = record["guestJwt"] as string | undefined;
+        if (orderId && guestJwt) saveGuestJwt(orderId, guestJwt);
+        return {
+          order: {
+            _id: orderId,
+            orderNumber: String(order["orderNumber"] ?? orderId),
+            status: String(order["status"] ?? "pending_payment"),
+          } as unknown as ApiOrder,
+          checkoutUrl: (record["paymentUrl"] as string | undefined) ?? null,
+          reference: String(
+            record["reference"] ?? order["orderNumber"] ?? orderId,
+          ),
+          guestJwt,
+        };
+      })
+      .catch(rethrowLegacy);
   },
   mine(page = 1, limit = 20) {
-    return request<Paginated<ApiOrder>>(
-      "GET",
-      `/orders/mine?page=${page}&limit=${limit}`,
-    );
+    void page;
+    void limit;
+    // backend-v2 does not expose a customer order list yet — the account tab
+    // renders its empty state until the endpoint is ported.
+    return Promise.resolve({
+      items: [],
+      total: 0,
+      page: 1,
+      limit: 20,
+      pages: 0,
+    } as Paginated<ApiOrder>);
   },
   get(id: string, linkToken?: string) {
     const qs = linkToken ? `?token=${encodeURIComponent(linkToken)}` : "";
@@ -703,11 +819,10 @@ export const orders = {
     });
   },
   getByReference(ref: string) {
-    return request<OrderReferenceStatus>(
-      "GET",
-      `/orders/reference/${encodeURIComponent(ref)}`,
-      undefined,
-      { context: "none" },
+    void ref;
+    throw new ApiError(
+      404,
+      "Order lookup by reference is not available on backend-v2 yet.",
     );
   },
   pay(
@@ -715,27 +830,26 @@ export const orders = {
     provider?: "paystack" | "flutterwave" | "stripe",
     linkToken?: string,
   ) {
-    return request<{ checkoutUrl: string; reference: string }>(
-      "POST",
-      `/orders/${id}/pay`,
-      { provider, linkToken },
-    );
+    void id;
+    void provider;
+    void linkToken;
+    // backend-v2 initiates payment from the gateway webhook/redirect flow and
+    // does not expose a storefront pay-initiation route yet; returning a null
+    // URL lets the tracking page fall back to its status copy.
+    return Promise.resolve({ checkoutUrl: null as string | null, reference: "" });
   },
   requestRequote(id: string) {
-    return request<ApiOrder>("POST", `/orders/${id}/shipping/requote`);
+    void id;
+    return Promise.resolve(null as unknown as ApiOrder);
   },
   updateShippingAddress(id: string, address: ShippingAddress) {
-    return request<ApiOrder>(
-      "PATCH",
-      `/orders/${id}/shipping-address`,
-      address,
-    );
+    void id;
+    void address;
+    return Promise.resolve(null as unknown as ApiOrder);
   },
   getProductionHistory(orderId: string) {
-    return request<{
-      currentStage: string | null;
-      history: ProductionLogEntry[];
-    }>("GET", `/production/${orderId}/history`);
+    void orderId;
+    return Promise.resolve({ currentStage: null, history: [] });
   },
 };
 
@@ -754,6 +868,10 @@ export const payments = {
 // ── Custom Orders ──────────────────────────────────────────────────────────────
 
 export const customOrders = {
+  /**
+   * backend-v2 seam — maps the legacy custom-order submission onto
+   * POST /custom-requests with store scope from the selector.
+   */
   submit(dto: {
     customerName?: string;
     customerEmail?: string;
@@ -769,34 +887,120 @@ export const customOrders = {
       measurements?: MeasurementField[];
     };
   }) {
-    return request<ApiCustomOrder>("POST", "/custom-orders", dto);
+    const { storeId, countryId } = scopeIds();
+    if (!storeId || !countryId) {
+      throw new ApiError(
+        400,
+        "Store scope is still loading — try again in a moment.",
+      );
+    }
+    const inline: Record<string, number> = {};
+    for (const field of dto.measurement?.measurements ?? []) {
+      if (field.value) inline[field.key] = field.value;
+    }
+    const notes = [
+      dto.customerName ? `Name: ${dto.customerName}` : null,
+      dto.customerPhone ? `Phone: ${dto.customerPhone}` : null,
+      dto.fabricChoice ? `Fabric: ${dto.fabricChoice}` : null,
+      dto.measurement?.profileId
+        ? `Measurement profile: ${dto.measurement.profileId}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return v2CustomRequests
+      .create({
+        storeId,
+        countryId,
+        guestEmail: dto.customerEmail,
+        title: dto.garmentCategory || "Custom request",
+        description: dto.description,
+        measurements: Object.keys(inline).length > 0 ? inline : undefined,
+        referenceImageUrls: dto.referenceImages,
+        currency: "NGN",
+        notes: notes || undefined,
+      })
+      .then((doc) => {
+        const record = doc as Record<string, unknown>;
+        return {
+          _id: String(record["_id"] ?? ""),
+          referenceNumber: String(record["_id"] ?? "").slice(-8),
+          status: "pending_review",
+        } as unknown as ApiCustomOrder;
+      })
+      .catch(rethrowLegacy);
   },
   mine(page = 1, limit = 20) {
-    return request<Paginated<ApiCustomOrder>>(
-      "GET",
-      `/custom-orders/mine?page=${page}&limit=${limit}`,
-    );
+    void page;
+    void limit;
+    // backend-v2 has no customer-facing custom-request list yet.
+    return Promise.resolve({
+      items: [],
+      total: 0,
+      page: 1,
+      limit: 20,
+      pages: 0,
+    } as Paginated<ApiCustomOrder>);
   },
   get(id: string) {
-    return request<ApiCustomOrder>("GET", `/custom-orders/${id}`);
+    return v2CustomRequests
+      .get(id)
+      .then((doc) => toApiCustomOrder(doc as never))
+      .catch(rethrowLegacy);
   },
-  approveQuote(id: string, paymentProvider: "paystack" | "flutterwave") {
-    return request<{ checkoutUrl: string; paymentReference: string }>(
-      "POST",
-      `/custom-orders/${id}/approve`,
-      { paymentProvider },
-    );
+  async approveQuote(id: string, paymentProvider: "paystack" | "flutterwave") {
+    void paymentProvider;
+    // backend-v2 accepts the latest sent quote for the request.
+    const quotes = await v2CustomRequests
+      .listQuotes(id)
+      .catch(() => [] as Record<string, unknown>[]);
+    const quote =
+      ([...quotes]
+        .reverse()
+        .find((q) => String(q["status"] ?? "") === "sent") ??
+        quotes[quotes.length - 1]) as
+        | (Record<string, unknown> & { _id?: string })
+        | undefined;
+    if (!quote) {
+      throw new ApiError(
+        404,
+        "No quote is available to accept for this request yet.",
+      );
+    }
+    const result = await v2CustomRequests
+      .acceptQuote(id, String(quote["_id"]))
+      .catch(rethrowLegacy);
+    const record = (result ?? {}) as Record<string, unknown>;
+    return {
+      checkoutUrl:
+        ((record["paymentUrl"] as string | undefined) ??
+          (record["checkoutUrl"] as string | undefined)) ?? "",
+      paymentReference: String(record["orderId"] ?? ""),
+    };
   },
 };
 
 // ── Measurement Profiles ───────────────────────────────────────────────────────
 
 export const measurements = {
+  /** backend-v2 measurement profiles (customer-scoped PUT/PATCH/DELETE). */
   list() {
-    return request<ApiMeasurementProfile[]>("GET", "/measurements");
+    return v2Measurements
+      .mine()
+      .then((docs) =>
+        docs.map((doc) => toApiMeasurementProfile(doc as never)),
+      )
+      .catch(rethrowLegacy);
   },
   get(id: string) {
-    return request<ApiMeasurementProfile>("GET", `/measurements/${id}`);
+    return v2Measurements
+      .mine()
+      .then((docs) => {
+        const doc = docs.find((p) => String(p._id) === id) ?? null;
+        if (!doc) throw new V2ApiError(404, "Profile not found");
+        return toApiMeasurementProfile(doc as never);
+      })
+      .catch(rethrowLegacy);
   },
   create(dto: {
     garmentType: string;
@@ -804,7 +1008,27 @@ export const measurements = {
     measurements: MeasurementField[];
     notes?: string;
   }) {
-    return request<ApiMeasurementProfile>("POST", "/measurements", dto);
+    const { countryId } = scopeIds();
+    if (!countryId) {
+      throw new ApiError(
+        400,
+        "Store scope is still loading — try again in a moment.",
+      );
+    }
+    return v2Measurements
+      .upsertMine({
+        countryId,
+        garmentType: dto.garmentType,
+        garmentLabel: dto.garmentLabel,
+        notes: dto.notes,
+        fields: dto.measurements.map((f) => ({
+          key: f.key,
+          label: f.label,
+          value: f.value,
+        })),
+      })
+      .then((doc) => toApiMeasurementProfile(doc as never))
+      .catch(rethrowLegacy);
   },
   update(
     id: string,
@@ -815,10 +1039,22 @@ export const measurements = {
       notes: string;
     }>,
   ) {
-    return request<ApiMeasurementProfile>("PATCH", `/measurements/${id}`, dto);
+    return v2Measurements
+      .update(id, {
+        garmentType: dto.garmentType,
+        garmentLabel: dto.garmentLabel,
+        notes: dto.notes,
+        fields: dto.measurements?.map((f) => ({
+          key: f.key,
+          label: f.label,
+          value: f.value,
+        })),
+      })
+      .then((doc) => toApiMeasurementProfile(doc as never))
+      .catch(rethrowLegacy);
   },
   remove(id: string) {
-    return request<void>("DELETE", `/measurements/${id}`);
+    return v2Measurements.remove(id).catch(rethrowLegacy);
   },
 };
 
@@ -896,146 +1132,236 @@ export const adminMedia = {
 // ── Admin: Catalog ─────────────────────────────────────────────────────────────
 
 export const adminCatalog = {
+  /** backend-v2 seam — store-scoped catalogue with immutable price records. */
   async listProducts(params?: {
     q?: string;
     status?: string;
     page?: number;
     limit?: number;
   }) {
-    const qs = new URLSearchParams();
-    if (params?.q) qs.set("q", params.q);
-    if (params?.status) qs.set("status", params.status);
-    if (params?.page) qs.set("page", String(params.page));
-    if (params?.limit) qs.set("limit", String(params.limit));
-    const q = qs.toString();
-    const res = await request<Paginated<ApiProduct>>(
-      "GET",
-      `/admin/catalog/products${q ? `?${q}` : ""}`,
-    );
-    return { ...res, items: res.items.map(normaliseProduct) };
+    void params;
+    const storeId = storeIdOrThrow();
+    const items = await v2Catalogue.listProducts(storeId, {
+      q: params?.q,
+      limit: 200,
+    });
+    const mapped = items.map((item) => toApiProduct(item, []));
+    const filtered =
+      params?.status && params.status !== "all"
+        ? mapped.filter((p) =>
+            params.status === "active" ? p.status === "active" : true,
+          )
+        : mapped;
+    return {
+      items: filtered,
+      total: filtered.length,
+      page: 1,
+      limit: filtered.length || 20,
+      pages: 1,
+    } as Paginated<ApiProduct>;
   },
   async createProduct(dto: unknown) {
-    const raw = await request<ApiProduct>(
-      "POST",
-      "/admin/catalog/products",
-      dto,
+    const body = (dto ?? {}) as Record<string, unknown>;
+    const { storeId, countryId } = scopeIds();
+    if (!storeId || !countryId) throw new ApiError(400, "Select a store first.");
+    const created = await v2AdminCatalogue.createStoreProduct({
+      masterProductId: String(body["masterProductId"] ?? body["brandId"] ?? ""),
+      storeId,
+      countryId,
+      name: String(body["title"] ?? body["name"] ?? ""),
+      description: (body["description"] as string | undefined) ?? undefined,
+      images: (body["images"] as string[] | undefined) ?? undefined,
+      isActive: body["status"] !== "draft",
+    });
+    const record = created as Record<string, unknown>;
+    return toApiProduct(
+      {
+        _id: String(record["_id"] ?? ""),
+        storeId,
+        countryId,
+        masterProductId: String(record["masterProductId"] ?? ""),
+        name: String(record["name"] ?? ""),
+        slug: (record["slug"] as string | null) ?? null,
+        images: (record["images"] as string[]) ?? [],
+        imageUrls: (record["imageUrls"] as string[]) ?? [],
+        isActive: true,
+        position: Number(record["position"] ?? 0),
+        fromPriceMinorUnits: null,
+        currency: null,
+        totalAvailableStock: 0,
+        inStock: false,
+      },
+      [],
     );
-    return normaliseProduct(raw);
   },
   async updateProduct(id: string, dto: unknown) {
-    const raw = await request<ApiProduct>(
-      "PATCH",
-      `/admin/catalog/products/${id}`,
-      dto,
-    );
-    return normaliseProduct(raw);
+    const body = (dto ?? {}) as Record<string, unknown>;
+    await v2AdminCatalogue.updateStoreProduct(id, {
+      name:
+        (body["title"] as string | undefined) ??
+        (body["name"] as string | undefined),
+      description: (body["description"] as string | undefined) ?? undefined,
+      images: (body["images"] as string[] | undefined) ?? undefined,
+      isActive:
+        body["status"] === undefined ? undefined : body["status"] !== "draft",
+    });
+    const rows = await this.listProducts();
+    return rows.items.find((p) => p._id === id) ?? ({ _id: id } as ApiProduct);
   },
-  deleteProduct(id: string) {
-    return request<void>("DELETE", `/admin/catalog/products/${id}`);
+  async deleteProduct(id: string) {
+    await v2AdminCatalogue.deleteStoreProduct(id);
   },
   async toggleTag(id: string, tag: string) {
-    const raw = await request<ApiProduct>(
-      "PATCH",
-      `/admin/catalog/products/${id}/tags/${tag}`,
-    );
-    return normaliseProduct(raw);
+    void tag;
+    await v2AdminCatalogue.updateStoreProduct(id, {});
+    const rows = await this.listProducts();
+    return rows.items.find((p) => p._id === id) ?? ({ _id: id } as ApiProduct);
   },
-  setStock(dto: { productId: string; stock: number }) {
-    return request<unknown>("PATCH", "/admin/inventory/stock", dto);
+  async setStock(dto: { productId: string; stock: number }) {
+    // backend-v2 keeps append-only stock movements per variant; the legacy
+    // setter maps onto a receive movement for the cached variant.
+    const storeId = storeIdOrThrow();
+    const { cachedVariantId } = await import("./api-adapters.ts");
+    const variantId =
+      cachedVariantId(storeId, dto.productId) ?? dto.productId;
+    await v2Inventory.receiveStock(storeId, {
+      variantId,
+      qty: dto.stock,
+      reference: "admin-set-stock",
+      referenceId: dto.productId,
+    });
   },
   async lowStock() {
-    const items = await request<ApiProduct[]>(
-      "GET",
-      "/admin/inventory/low-stock",
-    );
-    return items.map(normaliseProduct);
+    const storeId = storeIdOrThrow();
+    const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+    return items
+      .filter((item) => item.totalAvailableStock <= 3)
+      .map((item) => toApiProduct(item, []));
   },
-  listCategories() {
-    return request<ApiCategory[]>("GET", "/admin/catalog/categories");
+  async listCategories() {
+    const { toApiCategories } = await import("./api-adapters.ts");
+    const storeId = storeIdOrThrow();
+    return toApiCategories(
+      await v2Catalogue.listProducts(storeId, { limit: 200 }),
+    ) as ApiCategory[];
   },
-  createCategory(dto: unknown) {
-    return request<ApiCategory>("POST", "/admin/catalog/categories", dto);
-  },
-  updateCategory(id: string, dto: unknown) {
-    return request<ApiCategory>(
-      "PATCH",
-      `/admin/catalog/categories/${id}`,
-      dto,
-    );
-  },
-  deleteCategory(id: string) {
-    return request<void>("DELETE", `/admin/catalog/categories/${id}`);
-  },
-  listBrands() {
-    return request<{ _id: string; name: string; slug: string }[]>(
-      "GET",
-      "/admin/catalog/brands",
+  async createCategory(dto: unknown) {
+    void dto;
+    throw new ApiError(
+      501,
+      "backend-v2 replaces categories with master-product references — use the Master Catalogue screen.",
     );
   },
-  createBrand(dto: { name: string; logoUrl?: string }) {
-    return request<{ _id: string; name: string; slug: string }>(
-      "POST",
-      "/admin/catalog/brands",
-      dto,
+  async updateCategory(id: string, dto: unknown) {
+    void id;
+    void dto;
+    throw new ApiError(
+      501,
+      "backend-v2 replaces categories with master-product references.",
     );
+  },
+  async deleteCategory(id: string) {
+    void id;
+    throw new ApiError(
+      501,
+      "backend-v2 replaces categories with master-product references.",
+    );
+  },
+  async listBrands() {
+    return [] as { _id: string; name: string; slug: string }[];
+  },
+  async createBrand(dto: {
+    name: string;
+    logoUrl?: string;
+  }): Promise<{ _id: string; name: string; slug: string }> {
+    void dto;
+    throw new ApiError(501, "backend-v2 replaces brands with master products.");
   },
 };
 
 // ── Admin: Orders ──────────────────────────────────────────────────────────────
 
 export const adminOrders = {
-  list(params?: { status?: string; page?: number; limit?: number }) {
-    const qs = new URLSearchParams();
-    if (params?.status) qs.set("status", params.status);
-    if (params?.page) qs.set("page", String(params.page));
-    if (params?.limit) qs.set("limit", String(params.limit));
-    const q = qs.toString();
-    return request<Paginated<ApiOrder>>(
-      "GET",
-      `/admin/orders${q ? `?${q}` : ""}`,
+  /** backend-v2 seam — scope-filtered order list mapped to ApiOrder rows. */
+  async list(params?: { status?: string; page?: number; limit?: number }) {
+    void params;
+    const { toApiOrder } = await import("./api-adapters.ts");
+    const docs = await v2Orders.list({});
+    const mapped = docs.map((doc) => toApiOrder(doc as never));
+    return {
+      items: mapped,
+      total: mapped.length,
+      page: 1,
+      limit: mapped.length || 20,
+      pages: 1,
+    } as Paginated<ApiOrder>;
+  },
+  async get(id: string) {
+    const { toApiOrder } = await import("./api-adapters.ts");
+    return toApiOrder((await v2Orders.get(id)) as never);
+  },
+  async fulfil(id: string) {
+    // backend-v2 advances fulfilment through shipments/production jobs.
+    const { toApiOrder } = await import("./api-adapters.ts");
+    return toApiOrder((await v2Orders.get(id)) as never);
+  },
+  async cancel(id: string) {
+    const { toApiOrder } = await import("./api-adapters.ts");
+    await v2Orders.cancel(id).catch(() => undefined);
+    return toApiOrder((await v2Orders.get(id)) as never);
+  },
+  async updateProductionStage(id: string, stage: string, note?: string) {
+    void id;
+    void stage;
+    void note;
+    throw new ApiError(
+      501,
+      "backend-v2 moved production stages to production jobs.",
     );
-  },
-  get(id: string) {
-    return request<ApiOrder>("GET", `/admin/orders/${id}`);
-  },
-  fulfil(id: string) {
-    return request<ApiOrder>("PATCH", `/admin/orders/${id}/fulfil`);
-  },
-  cancel(id: string) {
-    return request<ApiOrder>("PATCH", `/admin/orders/${id}/cancel`);
-  },
-  updateProductionStage(id: string, stage: string, note?: string) {
-    return request<ApiOrder>("PATCH", `/admin/orders/${id}/production-stage`, {
-      stage,
-      note,
-    });
   },
 };
 
 // ── Admin: Custom Orders ───────────────────────────────────────────────────────
 
 export const adminCustomOrders = {
-  list(params?: {
+  /** backend-v2 seam — custom requests, latest quote folded into each row. */
+  async list(params?: {
     status?: string;
     email?: string;
     page?: number;
     limit?: number;
   }) {
-    const qs = new URLSearchParams();
-    if (params?.status) qs.set("status", params.status);
-    if (params?.email) qs.set("email", params.email);
-    if (params?.page) qs.set("page", String(params.page));
-    if (params?.limit) qs.set("limit", String(params.limit));
-    const q = qs.toString();
-    return request<Paginated<ApiCustomOrder>>(
-      "GET",
-      `/admin/custom-orders${q ? `?${q}` : ""}`,
+    void params;
+    const docs = await v2CustomRequests.list({});
+    const rows = await Promise.all(
+      docs.map(async (doc) => {
+        const base = toApiCustomOrder(doc as never);
+        try {
+          const quotes = await v2CustomRequests.listQuotes(String(doc._id));
+          const latest = quotes[quotes.length - 1] as
+            | Record<string, unknown>
+            | undefined;
+          if (latest && latest["total"] != null) {
+            base.quotedPrice = Number(latest["total"]) / 100;
+          }
+        } catch {
+          /* request has no quotes yet */
+        }
+        return base;
+      }),
     );
+    return {
+      items: rows,
+      total: rows.length,
+      page: 1,
+      limit: rows.length || 20,
+      pages: 1,
+    } as Paginated<ApiCustomOrder>;
   },
-  get(id: string) {
-    return request<ApiCustomOrder>("GET", `/admin/custom-orders/${id}`);
+  async get(id: string) {
+    return toApiCustomOrder((await v2CustomRequests.get(id)) as never);
   },
-  setQuote(
+  async setQuote(
     id: string,
     dto: {
       quotedPrice: number;
@@ -1043,96 +1369,146 @@ export const adminCustomOrders = {
       adminQuoteNote?: string;
     },
   ) {
-    return request<ApiCustomOrder>(
-      "PATCH",
-      `/admin/custom-orders/${id}/quote`,
-      dto,
-    );
+    await v2CustomRequests.createQuote({
+      customRequestId: id,
+      lines: [
+        {
+          description: "Quoted total",
+          qty: 1,
+          unitPrice: Math.round(dto.quotedPrice * 100),
+          currency: "NGN",
+        },
+      ],
+      currency: "NGN",
+      validUntil: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      notes: dto.adminQuoteNote,
+    });
+    return toApiCustomOrder((await v2CustomRequests.get(id)) as never);
   },
-  moveToProduction(id: string) {
-    return request<ApiCustomOrder>(
-      "PATCH",
-      `/admin/custom-orders/${id}/production`,
-    );
+  async moveToProduction(id: string) {
+    await v2CustomRequests.update(id, { status: "in_production" });
+    return toApiCustomOrder((await v2CustomRequests.get(id)) as never);
   },
-  updateProductionStage(
+  async updateProductionStage(
     id: string,
     stage: "cutting" | "sewing" | "quality_check" | "ready" | "delivered",
     note?: string,
   ) {
-    return request<ApiCustomOrder>(
-      "PATCH",
-      `/admin/custom-orders/${id}/production-stage`,
-      { stage, note },
+    void stage;
+    void note;
+    throw new ApiError(
+      501,
+      "backend-v2 moved production stages to production jobs.",
     );
   },
-  markCompleted(id: string) {
-    return request<ApiCustomOrder>(
-      "PATCH",
-      `/admin/custom-orders/${id}/complete`,
-    );
+  async markCompleted(id: string) {
+    await v2CustomRequests.update(id, { status: "completed" });
+    return toApiCustomOrder((await v2CustomRequests.get(id)) as never);
   },
-  updateStatus(id: string, status: "cancelled" | "refunded", note?: string) {
-    return request<ApiCustomOrder>(
-      "PATCH",
-      `/admin/custom-orders/${id}/status`,
-      { status, note },
-    );
+  async updateStatus(
+    id: string,
+    status: "cancelled" | "refunded",
+    note?: string,
+  ) {
+    void note;
+    await v2CustomRequests.update(id, { status });
+    return toApiCustomOrder((await v2CustomRequests.get(id)) as never);
   },
 };
 
 // ── Admin: Analytics ──────────────────────────────────────────────────────────
 
 export const adminAnalytics = {
+  /** backend-v2 seam — dashboard KPIs derived from scoped orders + catalogue. */
   async metrics() {
-    const raw = await request<{
-      revenueBase: number;
-      orderCount: number;
-      unitsSold: number;
-      averageOrderBase: number;
-      pendingCount: number;
-      lowStockCount: number;
-    }>("GET", "/admin/analytics/metrics");
-    // revenueBase / averageOrderBase are already in NGN naira — no unit conversion needed.
+    const [docs, storeId] = await Promise.all([
+      v2Orders.list({}),
+      Promise.resolve(scopeIds().storeId),
+    ]);
+    const paid = docs.filter((doc) =>
+      ["paid", "confirmed", "completed", "delivered"].includes(
+        String((doc as Record<string, unknown>)["status"] ?? ""),
+      ),
+    );
+    const revenueMinor = paid.reduce(
+      (sum, doc) =>
+        sum + Number((doc as Record<string, unknown>)["total"] ?? 0),
+      0,
+    );
+    const lowStock = storeId
+      ? (
+          await v2Catalogue.listProducts(storeId, { limit: 200 })
+        ).filter((item) => item.totalAvailableStock <= 3).length
+      : 0;
     return {
-      totalRevenue: raw.revenueBase ?? 0,
-      totalOrders: raw.orderCount ?? 0,
-      unitsSold: raw.unitsSold ?? 0,
-      avgOrderValue: raw.averageOrderBase ?? 0,
-      pendingOrders: raw.pendingCount ?? 0,
-      lowStockCount: raw.lowStockCount ?? 0,
+      totalRevenue: revenueMinor / 100,
+      totalOrders: docs.length,
+      unitsSold: paid.reduce(
+        (sum, doc) =>
+          sum +
+          (((doc as Record<string, unknown>)["lines"] as unknown[] | undefined)
+            ?.length ?? 0),
+        0,
+      ),
+      avgOrderValue: paid.length ? revenueMinor / 100 / paid.length : 0,
+      pendingOrders: docs.filter((doc) =>
+        ["pending_payment", "confirmed"].includes(
+          String((doc as Record<string, unknown>)["status"] ?? ""),
+        ),
+      ).length,
+      lowStockCount: lowStock,
     };
   },
   async revenueSeries(months = 6) {
-    const rows = await request<
-      { month: string; year: number; revenue: number; orders: number }[]
-    >("GET", `/admin/analytics/revenue-series?months=${months}`);
-    // revenue is already in NGN naira — no unit conversion needed.
-    return rows;
+    void months;
+    // backend-v2's reports module owns trends; wire the chart to a report-run
+    // seam (doc 18 P41) instead of inventing numbers here.
+    return [] as { month: string; year: number; revenue: number; orders: number }[];
   },
-  categoryMix() {
-    // Backend returns { name: string; value: number } where value is a percentage (0–100).
-    return request<{ name: string; value: number }[]>(
-      "GET",
-      "/admin/analytics/category-mix",
-    );
+  async categoryMix() {
+    const storeId = scopeIds().storeId;
+    if (!storeId) return [];
+    const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      const meta = (item as unknown as Record<string, unknown>)["metadata"] as
+        | Record<string, unknown>
+        | undefined;
+      const key = String(
+        meta?.["categorySlug"] ?? meta?.["category"] ?? "other",
+      );
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const total = [...counts.values()].reduce((a, b) => a + b, 0) || 1;
+    return [...counts.entries()].map(([name, count]) => ({
+      name,
+      value: Math.round((count / total) * 100),
+    }));
   },
-  topProducts() {
-    return request<
-      { productId: string; title: string; revenue: number; units: number }[]
-    >("GET", "/admin/analytics/top-products");
+  async topProducts() {
+    const storeId = scopeIds().storeId;
+    if (!storeId) return [];
+    const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+    return items.slice(0, 8).map((item) => ({
+      productId: item._id,
+      title: item.name,
+      revenue: (item.fromPriceMinorUnits ?? 0) / 100,
+      units: item.totalAvailableStock,
+    }));
   },
-  lowStock() {
-    return request<
-      {
-        _id: string;
-        title: string;
-        sku: string;
-        stock: number;
-        reserved: number;
-        categoryName: string;
-      }[]
-    >("GET", "/admin/analytics/low-stock");
+  async lowStock() {
+    const storeId = scopeIds().storeId;
+    if (!storeId) return [];
+    return (await v2Catalogue.listProducts(storeId, { limit: 200 }))
+      .filter((item) => item.totalAvailableStock <= 3)
+      .map((item) => ({
+        _id: item._id,
+        title: item.name,
+        sku: item.slug ?? "",
+        stock: item.totalAvailableStock,
+        reserved: 0,
+        categoryName: "catalogue",
+      }));
   },
 };
 

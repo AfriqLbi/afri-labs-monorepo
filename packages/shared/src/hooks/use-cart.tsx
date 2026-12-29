@@ -1,13 +1,16 @@
 ﻿/**
- * useCart — server-side cart as the single source of truth.
+ * useCart — backend-v2 cart as the single source of truth.
  *
- * All add / update / remove operations go directly to the backend
- * POST/PATCH/DELETE /v1/cart/lines.  Guest customers are identified by a
- * stable UUID stored in localStorage and sent as the X-Guest-Id header via
- * the cartFetch helper in api.ts.
+ * backend-v2 keys cart lines by variant and returns only ids and quantities,
+ * so display data (title, image, unit price) is mirrored in localStorage when
+ * an item is added and re-joined with the server cart on every read. Guests
+ * are identified by a sessionId created here (no X-Guest-Id header), and
+ * logging in merges the guest cart through POST /cart/merge.
  *
- * On login, CartProvider automatically merges the guest cart into the user
- * cart and clears the guest ID from localStorage.
+ * The provider keeps the exact public surface the original storefront
+ * components consume: items[] with major-unit prices, subtotal in major
+ * units, and the legacy ServerCart fields (id, count, subtotal,
+ * discountAmount, promoCode).
  */
 
 import {
@@ -15,42 +18,44 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useState,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
+import { toast } from "sonner";
 import {
-  cart as cartApi,
-  getOrCreateGuestId,
+  ApiError,
   type ServerCart,
   type ServerCartLine,
-  ApiError,
 } from "../lib/api.ts";
+import {
+  cart as cartApi,
+  getOrCreateSessionId,
+  saveGuestJwt,
+  type CartItem as V2CartItem,
+} from "../lib/api-v2.ts";
+import { resolveVariantId, readCartMeta } from "../lib/api-adapters.ts";
 import { useAuth } from "../hooks/use-auth.ts";
-import { toast } from "sonner";
+import { useStoreScope } from "../components/providers/scope.tsx";
 
-// ── Public type ───────────────────────────────────────────────────────────────
-// CartItem is kept for compatibility with CartDrawer / checkout rendering.
-// It wraps the flat server line into the shape components expect.
+// ── Public type (unchanged shape for CartDrawer / checkout rendering) ─────────
 
 export type CartItem = {
   product: {
-    id: string; // productId (ObjectId)
-    _id: string; // same as id — both always the ObjectId from the server
+    id: string; // store-product ObjectId
+    _id: string;
     name: string;
-    price: number; // unit price in NGN naira
+    price: number; // unit price in major units (naira) — components ×100
     images: string[];
-    availableStock?: number; // not returned by cart; undefined until detail page
+    availableStock?: number;
   };
-  size: string; // not tracked server-side; shown as "—"
-  color: string; // not tracked server-side; shown as "—"
+  size: string; // "—" when the variant carries no size attribute
+  color: string;
   quantity: number;
 };
 
-// ── Context ───────────────────────────────────────────────────────────────────
-
 type CartContextValue = {
-  /** Full server cart, or null while loading */
+  /** Legacy-shaped cart, or null while loading */
   serverCart: ServerCart | null;
   /** Cart lines adapted to the CartItem shape for existing components */
   items: CartItem[];
@@ -58,23 +63,20 @@ type CartContextValue = {
   isOpen: boolean;
   openCart: () => void;
   closeCart: () => void;
-  /** Subtotal in NGN naira (not kobo) */
+  /** Subtotal in major units (naira, not kobo) */
   subtotal: number;
   itemCount: number;
-  /** Add qty of a product (by ObjectId). Pass the selected size/color variants. */
   addItem: (
     productId: string,
     qty?: number,
     size?: string,
     color?: string,
   ) => Promise<void>;
-  /** Remove a line entirely (identified by productId + size + color) */
   removeItem: (
     productId: string,
     size?: string,
     color?: string,
   ) => Promise<void>;
-  /** Set absolute quantity; 0 removes the line */
   updateQuantity: (
     productId: string,
     qty: number,
@@ -87,153 +89,248 @@ type CartContextValue = {
 
 const CartContext = createContext<CartContextValue | null>(null);
 
+// ── Local display metadata comes from lib/api-adapters.ts ────────────────────
+// (seedCartMeta records title/image/price per variant from the product page.)
+
+type MetaEntry = {
+  productId: string;
+  name: string;
+  image: string;
+  unitPrice: number; // minor units
+  currency: string | null;
+  size: string | null;
+  color: string | null;
+};
+
+function readMeta(): Record<string, MetaEntry> {
+  return readCartMeta() as Record<string, MetaEntry>;
+}
+
 // ── Provider ──────────────────────────────────────────────────────────────────
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [serverCart, setServerCart] = useState<ServerCart | null>(null);
+  const [serverItems, setServerItems] = useState<V2CartItem[]>([]);
+  const [couponCode, setCouponCode] = useState<string | null>(null);
+  const [cartId, setCartId] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
+
   const { user } = useAuth();
+  const { storeId, countryId } = useStoreScope();
   const prevUserId = useRef<string | null>(null);
 
-  // ── Fetch / refetch ───────────────────────────────────────────────────────
-
   const fetchCart = useCallback(async () => {
+    if (!storeId || !countryId) {
+      setServerItems([]);
+      return;
+    }
     try {
-      const c = await cartApi.get();
-      setServerCart(c);
+      const cart = await cartApi.get(storeId, countryId);
+      setServerItems(cart?.items ?? []);
+      setCouponCode(cart?.couponCode ?? null);
+      setCartId(String((cart as { _id?: string })?._id ?? ""));
     } catch (err) {
-      // 401 for guests is expected when not signed in — treat as empty cart
       if (!(err instanceof ApiError && err.status === 401)) {
-        console.error("Cart fetch error:", err);
+        // A missing cart on a fresh scope is normal — show an empty drawer.
+        setServerItems([]);
       }
-      setServerCart(null);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [storeId, countryId]);
 
-  // Initial load
   useEffect(() => {
-    fetchCart();
+    void fetchCart();
   }, [fetchCart]);
 
-  // ── Login: merge guest cart then re-fetch ─────────────────────────────────
-
+  // Login: merge the guest cart into the account cart, then re-read.
   useEffect(() => {
     const wasGuest = prevUserId.current === null;
     const nowLoggedIn = user?.id != null;
-
-    if (wasGuest && nowLoggedIn) {
-      // User just logged in — merge any guest cart
-      const guestId = localStorage.getItem("labi_guest_id");
-      if (guestId) {
-        cartApi
-          .mergeGuest(guestId)
-          .then((merged) => {
-            setServerCart(merged);
-            // Clear guest ID now that it's merged into the user account
-            localStorage.removeItem("labi_guest_id");
-          })
-          .catch(() => {
-            // Non-fatal — just refetch the user cart
-            fetchCart();
-          });
-      } else {
-        fetchCart();
-      }
+    if (wasGuest && nowLoggedIn && storeId) {
+      cartApi
+        .merge(storeId)
+        .then(() => fetchCart())
+        .catch(() => fetchCart());
     }
-
     prevUserId.current = user?.id ?? null;
-  }, [user?.id, fetchCart]);
+  }, [user?.id, storeId, fetchCart]);
 
-  // ── Mutations ─────────────────────────────────────────────────────────────
+  // ── Variant resolution + mutations ──────────────────────────────────────────
 
   const addItem = useCallback(
     async (productId: string, qty = 1, size?: string, color?: string) => {
       try {
-        const updated = await cartApi.addLine({
+        if (!storeId || !countryId) {
+          toast.error("Store is still loading — try again in a moment.");
+          return;
+        }
+        const variantId = await resolveVariantId(
+          storeId,
           productId,
-          quantity: qty,
           size,
           color,
+        );
+        if (!variantId) {
+          toast.error("This item cannot be purchased yet.");
+          return;
+        }
+        // Display data for this line was seeded by the product page hook.
+        const meta = readMeta()[variantId];
+        void meta;
+        await cartApi.addItem({
+          storeId,
+          countryId,
+          variantId,
+          storeProductId: productId,
+          qty,
         });
-        setServerCart(updated);
+        await fetchCart();
         setIsOpen(true);
       } catch (err) {
-        const msg =
-          err instanceof ApiError ? err.message : "Could not add item to cart";
-        toast.error(msg);
+        toast.error(
+          err instanceof ApiError ? err.message : "Could not add item to cart",
+        );
       }
     },
-    [],
+    [storeId, countryId, fetchCart],
+  );
+
+  const removeLineByVariant = useCallback(
+    async (productId: string, size?: string, color?: string) => {
+      if (!storeId) return;
+      const variantId = await resolveVariantId(
+        storeId,
+        productId,
+        size,
+        color,
+      );
+      if (!variantId) {
+        // Fallback: drop the first line of this product.
+        const item = serverItems.find((i) => i.storeProductId === productId);
+        if (item) await cartApi.removeItem(storeId, item.variantId);
+        await fetchCart();
+        return;
+      }
+      await cartApi.removeItem(storeId, variantId);
+      await fetchCart();
+    },
+    [storeId, serverItems, fetchCart],
   );
 
   const removeItem = useCallback(
     async (productId: string, size?: string, color?: string) => {
       try {
-        const updated = await cartApi.removeLine(productId, size, color);
-        setServerCart(updated);
+        await removeLineByVariant(productId, size, color);
       } catch (err) {
         toast.error(
           err instanceof ApiError ? err.message : "Could not remove item",
         );
       }
     },
-    [],
+    [removeLineByVariant],
   );
 
   const updateQuantity = useCallback(
     async (productId: string, qty: number, size?: string, color?: string) => {
       try {
-        const updated =
-          qty === 0
-            ? await cartApi.removeLine(productId, size, color)
-            : await cartApi.updateLine({
-                productId,
-                quantity: qty,
-                size,
-                color,
-              });
-        setServerCart(updated);
+        if (!storeId || !countryId) return;
+        if (qty <= 0) {
+          await removeLineByVariant(productId, size, color);
+          return;
+        }
+        const variantId = await resolveVariantId(
+          storeId,
+          productId,
+          size,
+          color,
+        );
+        if (!variantId) return;
+        // backend-v2 has no quantity update — replace the line with the new qty.
+        await cartApi.removeItem(storeId, variantId);
+        await cartApi.addItem({
+          storeId,
+          countryId,
+          variantId,
+          storeProductId: productId,
+          qty,
+        });
+        await fetchCart();
       } catch (err) {
         toast.error(
           err instanceof ApiError ? err.message : "Could not update quantity",
         );
       }
     },
-    [],
+    [storeId, countryId, removeLineByVariant, fetchCart],
   );
 
   const clearCart = useCallback(async () => {
     try {
-      const updated = await cartApi.clear();
-      setServerCart(updated);
+      if (!storeId) return;
+      for (const item of serverItems) {
+        try {
+          await cartApi.removeItem(storeId, item.variantId);
+        } catch {
+          /* keep clearing */
+        }
+      }
+      await fetchCart();
     } catch {
-      // Silently fail — cart state will be corrected on next fetch
+      /* silently fail — next fetch corrects state */
     }
-  }, []);
+  }, [storeId, serverItems, fetchCart]);
 
   // ── Derived values ────────────────────────────────────────────────────────
 
-  // Adapt server lines → CartItem shape for backward-compatible rendering
-  const items: CartItem[] = (serverCart?.lines ?? []).map(
-    (line: ServerCartLine) => ({
-      product: {
-        id: line.productId,
-        _id: line.productId,
-        name: line.title,
-        price: line.unitPrice,
-        images: [line.image].filter(Boolean),
+  const items: CartItem[] = serverItems.flatMap((item) => {
+    const meta = readMeta()[item.variantId];
+    return [
+      {
+        product: {
+          id: item.storeProductId,
+          _id: item.storeProductId,
+          name: meta?.name ?? "Item",
+          price: meta ? meta.unitPrice / 100 : 0,
+          images: meta?.image ? [meta.image] : [],
+        },
+        size: meta?.size ?? "—",
+        color: meta?.color ?? "—",
+        quantity: item.qty,
       },
-      size: line.size ?? "—",
-      color: line.color ?? "—",
-      quantity: line.quantity,
-    }),
-  );
+    ];
+  });
 
-  const subtotal = serverCart?.subtotal ?? 0;
-  const itemCount = serverCart?.count ?? 0;
+  const subtotal = items.reduce(
+    (sum, item) => sum + item.product.price * item.quantity,
+    0,
+  );
+  const itemCount = serverItems.reduce((sum, item) => sum + item.qty, 0);
+
+  const serverCart: ServerCart | null = storeId
+    ? {
+        id: cartId,
+        lines: items.map((item): ServerCartLine => ({
+          productId: item.product.id,
+          sku: item.product._id.slice(-8),
+          title: item.product.name,
+          image: item.product.images[0] ?? "",
+          unitPrice: item.product.price,
+          quantity: item.quantity,
+          size: item.size === "—" ? null : item.size,
+          color: item.color === "—" ? null : item.color,
+          lineTotal: item.product.price * item.quantity,
+        })),
+        count: itemCount,
+        subtotal,
+        discountAmount: 0,
+        total: subtotal,
+        promoCode: couponCode,
+      }
+    : null;
+
+  void saveGuestJwt;
+  void getOrCreateSessionId;
 
   return (
     <CartContext.Provider

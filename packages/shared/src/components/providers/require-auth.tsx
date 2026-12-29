@@ -30,7 +30,7 @@ export function RequireAuth({ roles }: Props) {
     );
   }
 
-  if (roles && user && !roles.includes(user.role)) {
+  if (roles && user && !roles.includes(user.role as UserRole)) {
     return <Navigate to="/" replace />;
   }
 
@@ -40,7 +40,7 @@ export function RequireAuth({ roles }: Props) {
 // ── Admin route guard ──────────────────────────────────────────────────────────
 
 export function RequireAdmin({ roles }: Props) {
-  const { isAuthenticated, isLoading, user } = useAdminAuth();
+  const { isAuthenticated, isLoading, user, roles: userRoles } = useAdminAuth();
   const location = useLocation();
 
   if (isLoading && !user) return <AdminLoadingSkeleton />;
@@ -54,13 +54,25 @@ export function RequireAdmin({ roles }: Props) {
     );
   }
 
-  const allowed = roles ?? [
+  // If explicit roles provided, check against the full roles array from the JWT.
+  // Otherwise any authenticated staff user passes.
+  const v2StaffRoles = [
     "super_admin",
-    "merchandiser",
-    "support_agent",
-    "staff",
+    "country_manager",
+    "store_manager",
+    "store_staff",
+    "finance",
+    "tailor",
   ];
-  if (user && !allowed.includes(user.role)) {
+  const allowedRoles = roles ?? v2StaffRoles;
+  const hasRole =
+    userRoles.length > 0
+      ? userRoles.some((r) => allowedRoles.includes(r))
+      : user
+        ? allowedRoles.includes(user.role)
+        : false;
+
+  if (user && !hasRole) {
     return <Navigate to="/login" replace />;
   }
 
