@@ -75,10 +75,8 @@ export function useProducts(params?: ProductListParams) {
         limit: 200,
       });
 
-      const minMinor =
-        params?.min != null ? params.min * 100 : Number.NEGATIVE_INFINITY;
-      const maxMinor =
-        params?.max != null ? params.max * 100 : Number.POSITIVE_INFINITY;
+      const minMinor = params?.min != null ? params.min * 100 : Number.NEGATIVE_INFINITY;
+      const maxMinor = params?.max != null ? params.max * 100 : Number.POSITIVE_INFINITY;
 
       const filtered = items.filter((item) => {
         const price = item.fromPriceMinorUnits ?? Number.POSITIVE_INFINITY;
@@ -135,9 +133,7 @@ export function useProduct(slug: string) {
 
       const productId = item?._id ?? String(doc?.["_id"] ?? "");
       const variants = productId
-        ? await v2Catalogue
-            .listVariants(storeId, productId)
-            .catch(() => [] as VariantView[])
+        ? await v2Catalogue.listVariants(storeId, productId).catch(() => [] as VariantView[])
         : [];
       if (productId && variants.length > 0) {
         rememberVariants(productId, variants);
@@ -157,12 +153,10 @@ export function useProduct(slug: string) {
               imageUrls: (doc?.["imageUrls"] as string[]) ?? [],
               isActive: true,
               position: Number(doc?.["position"] ?? 0),
-              fromPriceMinorUnits:
-                (variants[0]?.priceMinorUnits as number | null) ?? null,
+              fromPriceMinorUnits: (variants[0]?.priceMinorUnits as number | null) ?? null,
               currency: variants[0]?.currency ?? null,
               totalAvailableStock:
-                variants.reduce((sum, v) => sum + (v.availableStock ?? 0), 0) ??
-                0,
+                variants.reduce((sum, v) => sum + (v.availableStock ?? 0), 0) ?? 0,
               inStock: variants.some((v) => v.inStock),
             } satisfies ProductListItem,
           ];
@@ -172,15 +166,12 @@ export function useProduct(slug: string) {
         product.sizes = product.sizes.length ? product.sizes : ["One Size"];
         // Record display data so the cart drawer can render this product's
         // lines straight after an add-to-cart.
-        seedCartMeta(
-          { _id: product._id, title: product.title, images: product.images },
-          variants,
-        );
+        seedCartMeta({ _id: product._id, title: product.title, images: product.images }, variants);
       }
 
-      const others = (
-        await v2Catalogue.listProducts(storeId, { limit: 8 })
-      ).filter((p) => p._id !== productId);
+      const others = (await v2Catalogue.listProducts(storeId, { limit: 8 })).filter(
+        (p) => p._id !== productId,
+      );
       return {
         product,
         similar: others.slice(0, 4).map((p) => toApiProduct(p)),
@@ -217,8 +208,7 @@ export function useCategories(type?: "category" | "section") {
 export function useMyOrders(page = 1) {
   return useQuery({
     queryKey: ["my-orders", page],
-    queryFn: async (): Promise<Paginated<import("../lib/api.ts").ApiOrder>> =>
-      emptyPage(),
+    queryFn: async (): Promise<Paginated<import("../lib/api.ts").ApiOrder>> => emptyPage(),
     staleTime: 0,
     meta: { persist: false },
   });
@@ -231,13 +221,7 @@ export function useOrder(id: string, linkToken?: string) {
     staleTime: 0,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      const TERMINAL = new Set([
-        "fulfilled",
-        "cancelled",
-        "refunded",
-        "failed",
-        "abandoned",
-      ]);
+      const TERMINAL = new Set(["fulfilled", "cancelled", "refunded", "failed", "abandoned"]);
       if (status && TERMINAL.has(status)) return false;
       return 20_000;
     },
@@ -267,9 +251,7 @@ export function useOrderByReference(ref: string | null) {
   return useQuery({
     queryKey: ["order-by-ref", ref],
     queryFn: async () =>
-      toOrderReference(
-        (await v2Payments.statusByReference(ref!)) as Record<string, unknown>,
-      ),
+      toOrderReference((await v2Payments.statusByReference(ref!)) as Record<string, unknown>),
     enabled: !!ref,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
@@ -302,9 +284,7 @@ export function useOrderProductionHistory(orderId: string) {
 export function useMyCustomOrders(page = 1) {
   return useQuery({
     queryKey: ["my-custom-orders", page],
-    queryFn: async (): Promise<
-      Paginated<import("../lib/api.ts").ApiCustomOrder>
-    > => emptyPage(),
+    queryFn: async (): Promise<Paginated<import("../lib/api.ts").ApiCustomOrder>> => emptyPage(),
     staleTime: 0,
     refetchInterval: 30_000,
   });
@@ -313,8 +293,7 @@ export function useMyCustomOrders(page = 1) {
 export function useCustomOrder(id: string) {
   return useQuery({
     queryKey: ["custom-order", id],
-    queryFn: async () =>
-      toApiCustomOrder(await v2CustomRequests.get(id) as never),
+    queryFn: async () => toApiCustomOrder((await v2CustomRequests.get(id)) as never),
     staleTime: 30_000,
     enabled: !!id,
   });
@@ -326,18 +305,14 @@ export function useMeasurementProfiles() {
   return useQuery({
     queryKey: ["measurement-profiles"],
     queryFn: async () =>
-      (await v2Measurements.mine()).map((profile) =>
-        toApiMeasurementProfile(profile as never),
-      ),
+      (await v2Measurements.mine()).map((profile) => toApiMeasurementProfile(profile as never)),
     staleTime: 60_000,
   });
 }
 
 // ── Admin: Orders ─────────────────────────────────────────────────────────────
 
-export function useAdminOrders(
-  params?: Parameters<typeof adminOrders.list>[0],
-) {
+export function useAdminOrders(params?: Parameters<typeof adminOrders.list>[0]) {
   return useQuery({
     queryKey: ["admin-orders", params],
     queryFn: () => adminOrders.list(params),
@@ -356,9 +331,7 @@ export function useAdminOrder(id: string) {
   });
 }
 
-export function useAdminCustomOrders(
-  params?: Parameters<typeof adminCustomOrders.list>[0],
-) {
+export function useAdminCustomOrders(params?: Parameters<typeof adminCustomOrders.list>[0]) {
   return useQuery({
     queryKey: ["admin-custom-orders", params],
     queryFn: () => adminCustomOrders.list(params),
@@ -372,7 +345,8 @@ export function useAdminCustomOrders(
 export function useAdminMetrics() {
   return useQuery({
     queryKey: ["admin-metrics"],
-    queryFn: () => adminAnalytics.metrics(),
+    queryFn: () =>
+      import("../lib/api-v2.ts").then(({ adminAnalyticsV2 }) => adminAnalyticsV2.metrics()),
     staleTime: 60_000,
     meta: { persist: false },
   });
@@ -381,7 +355,10 @@ export function useAdminMetrics() {
 export function useAdminRevenueSeries(months = 6) {
   return useQuery({
     queryKey: ["admin-revenue-series", months],
-    queryFn: () => adminAnalytics.revenueSeries(months),
+    queryFn: () =>
+      import("../lib/api-v2.ts").then(({ adminAnalyticsV2 }) =>
+        adminAnalyticsV2.revenueSeries(months),
+      ),
     staleTime: 60_000,
     meta: { persist: false },
   });
@@ -390,7 +367,8 @@ export function useAdminRevenueSeries(months = 6) {
 export function useAdminCategoryMix() {
   return useQuery({
     queryKey: ["admin-category-mix"],
-    queryFn: () => adminAnalytics.categoryMix(),
+    queryFn: () =>
+      import("../lib/api-v2.ts").then(({ adminAnalyticsV2 }) => adminAnalyticsV2.categoryMix()),
     staleTime: 60_000,
     meta: { persist: false },
   });
@@ -399,7 +377,8 @@ export function useAdminCategoryMix() {
 export function useAdminTopProducts() {
   return useQuery({
     queryKey: ["admin-top-products"],
-    queryFn: () => adminAnalytics.topProducts(),
+    queryFn: () =>
+      import("../lib/api-v2.ts").then(({ adminAnalyticsV2 }) => adminAnalyticsV2.topProducts()),
     staleTime: 60_000,
     meta: { persist: false },
   });
@@ -407,9 +386,7 @@ export function useAdminTopProducts() {
 
 // ── Admin: Products ───────────────────────────────────────────────────────────
 
-export function useAdminProducts(
-  params?: Parameters<typeof adminCatalog.listProducts>[0],
-) {
+export function useAdminProducts(params?: Parameters<typeof adminCatalog.listProducts>[0]) {
   return useQuery({
     queryKey: ["admin-products", params],
     queryFn: () => adminCatalog.listProducts(params),
@@ -421,7 +398,8 @@ export function useAdminProducts(
 export function useAdminLowStock() {
   return useQuery({
     queryKey: ["admin-low-stock"],
-    queryFn: () => adminAnalytics.lowStock(),
+    queryFn: () =>
+      import("../lib/api-v2.ts").then(({ adminAnalyticsV2 }) => adminAnalyticsV2.lowStock()),
     staleTime: 60_000,
     meta: { persist: false },
   });
@@ -452,8 +430,7 @@ export function useAdminCreateProduct() {
 export function useAdminUpdateProduct() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, dto }: { id: string; dto: unknown }) =>
-      adminCatalog.updateProduct(id, dto),
+    mutationFn: ({ id, dto }: { id: string; dto: unknown }) => adminCatalog.updateProduct(id, dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
   });
 }
@@ -469,8 +446,7 @@ export function useAdminDeleteProduct() {
 export function useAdminToggleTag() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, tag }: { id: string; tag: string }) =>
-      adminCatalog.toggleTag(id, tag),
+    mutationFn: ({ id, tag }: { id: string; tag: string }) => adminCatalog.toggleTag(id, tag),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
   });
 }
@@ -505,8 +481,7 @@ export function useAdminCreateCategory() {
 export function useAdminUpdateCategory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, dto }: { id: string; dto: unknown }) =>
-      adminCatalog.updateCategory(id, dto),
+    mutationFn: ({ id, dto }: { id: string; dto: unknown }) => adminCatalog.updateCategory(id, dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-catalog-categories"] });
       qc.invalidateQueries({ queryKey: ["categories"] });
@@ -528,7 +503,8 @@ export function useAdminDeleteCategory() {
 export function useAdminFulfilOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => adminOrders.fulfil(id),
+    mutationFn: (id: string) =>
+      import("../lib/api-v2.ts").then(({ adminOrdersV2 }) => adminOrdersV2.fulfil(id)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
   });
 }
@@ -536,7 +512,8 @@ export function useAdminFulfilOrder() {
 export function useAdminCancelOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => adminOrders.cancel(id),
+    mutationFn: (id: string) =>
+      import("../lib/api-v2.ts").then(({ adminOrdersV2 }) => adminOrdersV2.cancel(id)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
   });
 }
@@ -544,31 +521,17 @@ export function useAdminCancelOrder() {
 export function useAdminUpdateProductionStage() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      stage,
-      note,
-    }: {
-      id: string;
-      stage: string;
-      note?: string;
-    }) => adminOrders.updateProductionStage(id, stage, note),
+    mutationFn: ({ id, stage, note }: { id: string; stage: string; note?: string }) =>
+      import("../lib/api-v2.ts").then(({ adminOrdersV2, productionJobs }) =>
+        // Try moving the production job first; fall back to order-level transition
+        productionJobs
+          .update(id, { status: stage, note })
+          .catch(() => adminOrdersV2.toProduction(id)),
+      ),
     onSuccess: (_data, variables) => {
-      // Force-refetch all admin-orders queries (includes the production queue)
-      qc.invalidateQueries({
-        queryKey: ["admin-orders"],
-        refetchType: "all",
-      });
-      // Force refetch of the specific order's production history immediately
-      qc.invalidateQueries({
-        queryKey: ["production-history", variables.id],
-        refetchType: "all",
-      });
-      // Also invalidate the broad key in case other components watch it
-      qc.invalidateQueries({
-        queryKey: ["production-history"],
-        refetchType: "all",
-      });
+      qc.invalidateQueries({ queryKey: ["admin-orders"], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["production-history", variables.id], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["production-history"], refetchType: "all" });
     },
   });
 }
@@ -615,6 +578,7 @@ export function useAdminMoveCustomOrderToProduction() {
 export function useAdminUpdateCustomOrderProductionStage() {
   const qc = useQueryClient();
   return useMutation({
+    // v2: production stage updates go through production-jobs, not custom orders
     mutationFn: ({
       id,
       stage,
@@ -623,7 +587,10 @@ export function useAdminUpdateCustomOrderProductionStage() {
       id: string;
       stage: "cutting" | "sewing" | "quality_check" | "ready" | "delivered";
       note?: string;
-    }) => adminCustomOrders.updateProductionStage(id, stage, note),
+    }) =>
+      import("../lib/api-v2.ts").then(({ productionJobs }) =>
+        productionJobs.update(id, { status: stage, note }),
+      ),
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: ["admin-custom-orders"] });
       qc.invalidateQueries({ queryKey: ["admin-custom-orders-production"] });
@@ -670,7 +637,23 @@ export function useLookbook() {
 export function useAdminLookbook() {
   return useQuery({
     queryKey: ["admin-lookbook"],
-    queryFn: () => adminLookbook.list(),
+    queryFn: () =>
+      import("../lib/api-v2.ts")
+        .then(({ adminLookbookV2 }) => adminLookbookV2.adminList())
+        .then((data) => {
+          const arr = data as Record<string, unknown>[];
+          return arr.map((r) => ({
+            _id: String(r["_id"] ?? ""),
+            title: String(r["title"] ?? ""),
+            caption: String(r["description"] ?? ""),
+            imageUrl: String(r["coverImageUrl"] ?? ""),
+            season: String(r["countryId"] ?? ""),
+            sortOrder: 0,
+            published: r["status"] === "published",
+            createdAt: String(r["createdAt"] ?? ""),
+            updatedAt: String(r["updatedAt"] ?? ""),
+          }));
+        }),
     staleTime: 30_000,
   });
 }
@@ -679,7 +662,15 @@ export function useAdminCreateLookbookItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (dto: Parameters<typeof adminLookbook.create>[0]) =>
-      adminLookbook.create(dto),
+      import("../lib/api-v2.ts").then(({ lookbooks: lb }) =>
+        lb.create({
+          companyId: ((dto as Record<string, unknown>)["companyId"] as string) ?? "",
+          countryId: ((dto as Record<string, unknown>)["season"] as string) ?? "",
+          title: dto.title,
+          description: (dto as Record<string, unknown>)["caption"] as string | undefined,
+          coverImageUrl: dto.imageUrl,
+        }),
+      ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
       qc.invalidateQueries({ queryKey: ["lookbook"] });
@@ -690,13 +681,15 @@ export function useAdminCreateLookbookItem() {
 export function useAdminUpdateLookbookItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminLookbook.update>[1];
-    }) => adminLookbook.update(id, dto),
+    mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminLookbook.update>[1] }) =>
+      import("../lib/api-v2.ts").then(({ lookbooks: lb }) =>
+        lb.update(id, {
+          title: (dto as Record<string, unknown>)["title"] as string | undefined,
+          description: (dto as Record<string, unknown>)["caption"] as string | undefined,
+          coverImageUrl: (dto as Record<string, unknown>)["imageUrl"] as string | undefined,
+          status: (dto as Record<string, unknown>)["published"] === true ? "published" : "draft",
+        }),
+      ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
       qc.invalidateQueries({ queryKey: ["lookbook"] });
@@ -707,7 +700,8 @@ export function useAdminUpdateLookbookItem() {
 export function useAdminDeleteLookbookItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => adminLookbook.remove(id),
+    mutationFn: (id: string) =>
+      import("../lib/api-v2.ts").then(({ lookbooks: lb }) => lb.remove(id)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
       qc.invalidateQueries({ queryKey: ["lookbook"] });
@@ -718,8 +712,8 @@ export function useAdminDeleteLookbookItem() {
 export function useAdminReorderLookbook() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (items: { id: string; sortOrder: number }[]) =>
-      adminLookbook.reorder(items),
+    // v2 has no reorder endpoint — no-op, sort is by publishedAt/createdAt server-side
+    mutationFn: (_items: { id: string; sortOrder: number }[]) => Promise.resolve(),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-lookbook"] }),
   });
 }
@@ -786,11 +780,41 @@ export function useShippingEstimate(
 }
 
 // ── Admin: Shipping ───────────────────────────────────────────────────────────
+// v2 uses delivery-methods + delivery-zones (different shape from v1 zones).
+// Map the old zone shape onto v2 concepts so the shipping page still renders.
 
 export function useAdminShippingZones() {
   return useQuery({
     queryKey: ["admin-shipping-zones"],
-    queryFn: () => adminShipping.listZones(),
+    queryFn: () =>
+      import("../lib/api-v2.ts")
+        .then(({ delivery }) => delivery.listMethods())
+        .then((methods: unknown) => {
+          const arr = Array.isArray(methods) ? (methods as Record<string, unknown>[]) : [];
+          return arr.map((m) => ({
+            _id: String(m["_id"] ?? ""),
+            name: String(m["name"] ?? ""),
+            mode: "fixed" as const,
+            countries: [] as string[],
+            states: [] as string[],
+            priority: 0,
+            isFallback: false,
+            isActive: Boolean(m["isActive"] ?? true),
+            rates: [] as { minGrams: number; maxGrams: number; feeNgn: number }[],
+            flatFeeNgn: undefined as number | undefined,
+            freeOverNgn:
+              m["freeDeliveryThresholdMinorUnits"] != null
+                ? Number(m["freeDeliveryThresholdMinorUnits"])
+                : (undefined as number | undefined),
+            etaMinDays: (m["estimatedDays"] as Record<string, unknown> | undefined)?.["min"] as
+              number | undefined,
+            etaMaxDays: (m["estimatedDays"] as Record<string, unknown> | undefined)?.["max"] as
+              number | undefined,
+            pickupAvailable: String(m["type"] ?? "") === "store_pickup",
+            estimateRange: undefined as { minNgn: number; maxNgn: number } | undefined,
+            customerNote: undefined as string | undefined,
+          }));
+        }),
     staleTime: 5 * 60_000,
     gcTime: 24 * 60 * 60_000,
   });
@@ -799,16 +823,23 @@ export function useAdminShippingZones() {
 export function useAdminShippingQuotes() {
   return useQuery({
     queryKey: ["admin-shipping-quotes"],
-    queryFn: () => adminShipping.listQuotes(),
+    queryFn: (): Promise<import("../lib/api.ts").ApiOrder[]> => Promise.resolve([]),
     staleTime: 15_000,
     refetchInterval: 60_000,
     meta: { persist: false },
   });
 }
+
 export function useAdminShippingSettings() {
   return useQuery({
     queryKey: ["admin-shipping-settings"],
-    queryFn: () => adminShipping.getSettings(),
+    queryFn: (): Promise<import("../lib/api.ts").ApiShippingSettings> =>
+      Promise.resolve({
+        quoteSlaHours: 24,
+        quoteValidDays: 7,
+        adminAlertEmails: "",
+        quoteAmountCapNgn: 0,
+      }),
     staleTime: 5 * 60_000,
     gcTime: 24 * 60 * 60_000,
   });
@@ -818,9 +849,21 @@ export function useAdminCreateShippingZone() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (dto: Parameters<typeof adminShipping.createZone>[0]) =>
-      adminShipping.createZone(dto),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
+      import("../lib/api-v2.ts").then(({ delivery }) =>
+        delivery.createMethod({
+          countryId: "",
+          companyId: "",
+          name: dto.name,
+          type: dto.pickupAvailable ? "store_pickup" : "own_rider",
+          estimatedDays: {
+            min: dto.etaMinDays ?? 1,
+            max: dto.etaMaxDays ?? 7,
+          },
+          isActive: dto.isActive ?? true,
+          freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
   });
 }
 
@@ -833,31 +876,36 @@ export function useAdminUpdateShippingZone() {
     }: {
       id: string;
       dto: Parameters<typeof adminShipping.updateZone>[1];
-    }) => adminShipping.updateZone(id, dto),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
+    }) =>
+      import("../lib/api-v2.ts").then(({ delivery }) =>
+        delivery.updateMethod(id, {
+          name: dto.name,
+          isActive: dto.isActive,
+          freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
   });
 }
 
 export function useAdminDeleteShippingZone() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => adminShipping.deleteZone(id),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
+    // v2 returns HTTP 405 on DELETE — deactivate instead
+    mutationFn: (id: string) =>
+      import("../lib/api-v2.ts").then(({ delivery }) =>
+        delivery.updateMethod(id, { isActive: false }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
   });
 }
 
 export function useAdminSubmitShippingQuote() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      orderId,
-      dto,
-    }: {
-      orderId: string;
-      dto: Parameters<typeof adminShipping.submitQuote>[1];
-    }) => adminShipping.submitQuote(orderId, dto),
+    // v2 has no manual quote submission endpoint
+    mutationFn: (_: { orderId: string; dto: Parameters<typeof adminShipping.submitQuote>[1] }) =>
+      Promise.resolve({} as import("../lib/api.ts").ApiOrder),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-shipping-quotes"] });
       qc.invalidateQueries({ queryKey: ["admin-orders"] });
@@ -868,13 +916,8 @@ export function useAdminSubmitShippingQuote() {
 export function useAdminOverrideShippingFee() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      orderId,
-      dto,
-    }: {
-      orderId: string;
-      dto: Parameters<typeof adminShipping.overrideFee>[1];
-    }) => adminShipping.overrideFee(orderId, dto),
+    mutationFn: (_: { orderId: string; dto: Parameters<typeof adminShipping.overrideFee>[1] }) =>
+      Promise.resolve({} as import("../lib/api.ts").ApiOrder),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
   });
 }
@@ -882,13 +925,10 @@ export function useAdminOverrideShippingFee() {
 export function useAdminCreateShippingAdjustment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      orderId,
-      dto,
-    }: {
+    mutationFn: (_: {
       orderId: string;
       dto: Parameters<typeof adminShipping.createAdjustment>[1];
-    }) => adminShipping.createAdjustment(orderId, dto),
+    }) => Promise.resolve({} as import("../lib/api.ts").ApiOrder),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
   });
 }
@@ -896,10 +936,9 @@ export function useAdminCreateShippingAdjustment() {
 export function useAdminUpdateShippingSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof adminShipping.updateSettings>[0]) =>
-      adminShipping.updateSettings(dto),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-shipping-settings"] }),
+    mutationFn: (_dto: Parameters<typeof adminShipping.updateSettings>[0]) =>
+      Promise.resolve({} as import("../lib/api.ts").ApiShippingSettings),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-shipping-settings"] }),
   });
 }
 
@@ -930,8 +969,7 @@ export function useAdminUpdateCurrencyConfig() {
   return useMutation({
     mutationFn: (dto: Parameters<typeof adminCurrencyConfig.update>[0]) =>
       adminCurrencyConfig.update(dto),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["admin-currency-config"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-currency-config"] }),
   });
 }
 
@@ -940,14 +978,15 @@ export function useAdminUpdateCurrencyConfig() {
 export function useAdminProductionQueue() {
   const paidOrders = useQuery({
     queryKey: ["admin-orders-production"],
+    // v2: GET /orders?status=paid
     queryFn: () => adminOrders.list({ status: "paid", limit: 50 }),
     staleTime: 20_000,
     meta: { persist: false },
   });
   const paidCustomOrders = useQuery({
     queryKey: ["admin-custom-orders-production"],
-    queryFn: () =>
-      adminCustomOrders.list({ status: "in_production", limit: 50 }),
+    // v2: GET /custom-requests?status=in_production via v2 adapter
+    queryFn: () => adminCustomOrders.list({ status: "in_production", limit: 50 }),
     staleTime: 20_000,
     meta: { persist: false },
   });
@@ -968,8 +1007,7 @@ export function useAdminCountries() {
 export function useAdminCreateCountry() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof adminCountries.create>[0]) =>
-      adminCountries.create(dto),
+    mutationFn: (dto: Parameters<typeof adminCountries.create>[0]) => adminCountries.create(dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-countries"] }),
   });
 }
@@ -977,13 +1015,8 @@ export function useAdminCreateCountry() {
 export function useAdminUpdateCountry() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminCountries.update>[1];
-    }) => adminCountries.update(id, dto),
+    mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminCountries.update>[1] }) =>
+      adminCountries.update(id, dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-countries"] }),
   });
 }
@@ -996,9 +1029,7 @@ export function useAdminStores(countryId?: string) {
     queryFn: () =>
       countryId
         ? adminStores.listByCountry(countryId)
-        : Promise.resolve(
-            [] as Awaited<ReturnType<typeof adminStores.listByCountry>>,
-          ),
+        : Promise.resolve([] as Awaited<ReturnType<typeof adminStores.listByCountry>>),
     staleTime: 60_000,
     meta: { persist: false },
     enabled: !!countryId,
@@ -1018,8 +1049,7 @@ export function useAdminAllStores() {
 export function useAdminCreateStore() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof adminStores.create>[0]) =>
-      adminStores.create(dto),
+    mutationFn: (dto: Parameters<typeof adminStores.create>[0]) => adminStores.create(dto),
     onSuccess: (_data, variables) =>
       qc.invalidateQueries({ queryKey: ["admin-stores", variables.countryId] }),
   });
@@ -1028,22 +1058,15 @@ export function useAdminCreateStore() {
 export function useAdminUpdateStore() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminStores.update>[1];
-    }) => adminStores.update(id, dto),
+    mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminStores.update>[1] }) =>
+      adminStores.update(id, dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-stores"] }),
   });
 }
 
 // ── Admin: POS ─────────────────────────────────────────────────────────────────
 
-export function useAdminPosOrders(
-  params?: Parameters<typeof adminPos.listOrders>[0],
-) {
+export function useAdminPosOrders(params?: Parameters<typeof adminPos.listOrders>[0]) {
   return useQuery({
     queryKey: ["admin-pos-orders", params],
     queryFn: () => adminPos.listOrders(params),
@@ -1055,17 +1078,14 @@ export function useAdminPosOrders(
 export function useAdminCreatePosOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof adminPos.createOrder>[0]) =>
-      adminPos.createOrder(dto),
+    mutationFn: (dto: Parameters<typeof adminPos.createOrder>[0]) => adminPos.createOrder(dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-pos-orders"] }),
   });
 }
 
 // ── Admin: Returns ─────────────────────────────────────────────────────────────
 
-export function useAdminReturns(
-  params?: Parameters<typeof adminReturns.list>[0],
-) {
+export function useAdminReturns(params?: Parameters<typeof adminReturns.list>[0]) {
   return useQuery({
     queryKey: ["admin-returns", params],
     queryFn: () => adminReturns.list(params),
@@ -1109,13 +1129,8 @@ export function useAdminReceiveReturn() {
 export function useAdminInspectReturn() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminReturns.inspect>[1];
-    }) => adminReturns.inspect(id, dto),
+    mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminReturns.inspect>[1] }) =>
+      adminReturns.inspect(id, dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-returns"] });
       qc.invalidateQueries({ queryKey: ["admin-return"] });
@@ -1126,13 +1141,8 @@ export function useAdminInspectReturn() {
 export function useAdminResolveReturn() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminReturns.resolve>[1];
-    }) => adminReturns.resolve(id, dto),
+    mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminReturns.resolve>[1] }) =>
+      adminReturns.resolve(id, dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-returns"] });
       qc.invalidateQueries({ queryKey: ["admin-return"] });
@@ -1142,9 +1152,7 @@ export function useAdminResolveReturn() {
 
 // ── Admin: Transfers ───────────────────────────────────────────────────────────
 
-export function useAdminTransfers(
-  params?: Parameters<typeof adminTransfers.list>[0],
-) {
+export function useAdminTransfers(params?: Parameters<typeof adminTransfers.list>[0]) {
   return useQuery({
     queryKey: ["admin-transfers", params],
     queryFn: () => adminTransfers.list(params),
@@ -1166,8 +1174,7 @@ export function useAdminTransfer(id: string) {
 export function useAdminCreateTransfer() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof adminTransfers.create>[0]) =>
-      adminTransfers.create(dto),
+    mutationFn: (dto: Parameters<typeof adminTransfers.create>[0]) => adminTransfers.create(dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-transfers"] }),
   });
 }
@@ -1200,22 +1207,15 @@ export function useAdminShipTransfer() {
 export function useAdminReceiveTransfer() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof adminTransfers.receive>[1];
-    }) => adminTransfers.receive(id, dto),
+    mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminTransfers.receive>[1] }) =>
+      adminTransfers.receive(id, dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-transfers"] }),
   });
 }
 
 // ── Admin: Stock Counts ────────────────────────────────────────────────────────
 
-export function useAdminStockCounts(
-  params?: Parameters<typeof adminStockCounts.list>[0],
-) {
+export function useAdminStockCounts(params?: Parameters<typeof adminStockCounts.list>[0]) {
   return useQuery({
     queryKey: ["admin-stock-counts", params],
     queryFn: () => adminStockCounts.list(params),
@@ -1302,9 +1302,7 @@ export function useAdminReportRuns() {
     refetchInterval: (query) => {
       const runs = query.state.data;
       if (Array.isArray(runs)) {
-        const hasActive = runs.some(
-          (r) => r.status === "queued" || r.status === "running",
-        );
+        const hasActive = runs.some((r) => r.status === "queued" || r.status === "running");
         if (hasActive) return 10_000;
       }
       return false;
@@ -1325,8 +1323,7 @@ export function useAdminReportRun(id: string) {
 export function useAdminRequestReport() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof adminReports.request>[0]) =>
-      adminReports.request(dto),
+    mutationFn: (dto: Parameters<typeof adminReports.request>[0]) => adminReports.request(dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-report-runs"] }),
   });
 }

@@ -12,8 +12,7 @@
  * backend-v2 screens import this module (and hooks/use-api-v2.ts) instead.
  */
 
-export const API_ORIGIN =
-  import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+export const API_ORIGIN = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 export const API_V2_BASE = `${API_ORIGIN}/api/v1`;
 
 // ── Company header ───────────────────────────────────────────────────────────
@@ -77,10 +76,8 @@ export function saveTokens(
   ns: Namespace,
   tokens: { accessToken?: string; refreshToken?: string },
 ): void {
-  if (tokens.accessToken)
-    writeToken(TOKEN_KEYS[ns].access, tokens.accessToken);
-  if (tokens.refreshToken)
-    writeToken(TOKEN_KEYS[ns].refresh, tokens.refreshToken);
+  if (tokens.accessToken) writeToken(TOKEN_KEYS[ns].access, tokens.accessToken);
+  if (tokens.refreshToken) writeToken(TOKEN_KEYS[ns].refresh, tokens.refreshToken);
 }
 
 export function clearTokens(ns: Namespace): void {
@@ -156,9 +153,7 @@ export type AuthUser = {
 
 export function userName(user: AuthUser | null): string {
   if (!user) return "";
-  return (
-    `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email
-  );
+  return `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.email;
 }
 
 export function userRole(user: AuthUser | null): string {
@@ -339,10 +334,7 @@ async function rawRequest(
   if (companyId) headers["X-Company-Id"] = companyId;
 
   const token =
-    opts.token ??
-    (opts.context && opts.context !== "none"
-      ? getAccessToken(opts.context)
-      : null);
+    opts.token ?? (opts.context && opts.context !== "none" ? getAccessToken(opts.context) : null);
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   return fetch(`${API_V2_BASE}${path}`, {
@@ -358,8 +350,7 @@ async function request<T>(
   body?: unknown,
   opts: RequestOpts = {},
 ): Promise<T> {
-  const context =
-    opts.context ?? (path.startsWith("/users") ? "admin" : "customer");
+  const context = opts.context ?? (path.startsWith("/users") ? "admin" : "customer");
 
   let res = await rawRequest(method, path, body, opts);
 
@@ -404,13 +395,7 @@ async function request<T>(
 
   if (!res.ok) {
     const err = (json ?? {}) as ApiErrorShape;
-    throw new ApiError(
-      res.status,
-      err.message ?? res.statusText,
-      json,
-      err.code,
-      err.details,
-    );
+    throw new ApiError(res.status, err.message ?? res.statusText, json, err.code, err.details);
   }
 
   return unwrap<T>(json);
@@ -475,10 +460,15 @@ export const auth = {
     const refreshToken = getRefreshToken(ns);
     clearTokens(ns);
     if (!refreshToken) return Promise.resolve();
-    return request<void>("POST", "/auth/logout", { refreshToken }, {
-      context: ns,
-      noRefresh: true,
-    }).catch(() => undefined);
+    return request<void>(
+      "POST",
+      "/auth/logout",
+      { refreshToken },
+      {
+        context: ns,
+        noRefresh: true,
+      },
+    ).catch(() => undefined);
   },
   me(ns: Namespace = "customer") {
     return request<AuthUser>("GET", "/auth/me", undefined, {
@@ -522,12 +512,7 @@ export const adminAuth = {
 // ── Users ────────────────────────────────────────────────────────────────────
 
 export const users = {
-  list(params?: {
-    role?: string;
-    status?: string;
-    limit?: number;
-    skip?: number;
-  }) {
+  list(params?: { role?: string; status?: string; limit?: number; skip?: number }) {
     return request<unknown>("GET", `/users${qs(params)}`, undefined, {
       context: "admin",
     }).then((x) => asArray<AuthUser>(x));
@@ -547,9 +532,14 @@ export const users = {
     return request<AuthUser>("POST", "/users", dto, { context: "admin" });
   },
   assignRoles(id: string, roles: RoleEntry[]) {
-    return request<AuthUser>("PATCH", `/users/${id}/roles`, { roles }, {
-      context: "admin",
-    });
+    return request<AuthUser>(
+      "PATCH",
+      `/users/${id}/roles`,
+      { roles },
+      {
+        context: "admin",
+      },
+    );
   },
   setWholesale(id: string, isWholesale: boolean) {
     return request<AuthUser>(
@@ -572,12 +562,9 @@ export const organisation = {
     }).then((x) => asArray<SelectorCountry>(x));
   },
   countryFeatures(countryId: string) {
-    return request<FeatureFlags>(
-      "GET",
-      `/countries/${countryId}/features`,
-      undefined,
-      { context: "none" },
-    );
+    return request<FeatureFlags>("GET", `/countries/${countryId}/features`, undefined, {
+      context: "none",
+    });
   },
   createCompany(dto: Record<string, unknown>) {
     return request<OrgDoc>("POST", "/companies", dto, { context: "admin" });
@@ -653,12 +640,9 @@ export const catalogue = {
       skip?: number;
     },
   ) {
-    return request<unknown>(
-      "GET",
-      `/stores/${storeId}/products${qs(params)}`,
-      undefined,
-      { context: "none" },
-    ).then((x) => asArray<ProductListItem>(x));
+    return request<unknown>("GET", `/stores/${storeId}/products${qs(params)}`, undefined, {
+      context: "none",
+    }).then((x) => asArray<ProductListItem>(x));
   },
   getProductBySlug(storeId: string, slug: string) {
     return request<{ data: Record<string, unknown>; cache: string }>(
@@ -669,20 +653,14 @@ export const catalogue = {
     );
   },
   listVariants(storeId: string, productId: string) {
-    return request<unknown>(
-      "GET",
-      `/stores/${storeId}/products/${productId}/variants`,
-      undefined,
-      { context: "none" },
-    ).then((x) => asArray<VariantView>(x));
+    return request<unknown>("GET", `/stores/${storeId}/products/${productId}/variants`, undefined, {
+      context: "none",
+    }).then((x) => asArray<VariantView>(x));
   },
   sizeChart(countryId: string, category?: string) {
-    return request<unknown>(
-      "GET",
-      `/size-charts/${countryId}${qs({ category })}`,
-      undefined,
-      { context: "none" },
-    );
+    return request<unknown>("GET", `/size-charts/${countryId}${qs({ category })}`, undefined, {
+      context: "none",
+    });
   },
 };
 
@@ -798,17 +776,15 @@ export const media = {
     form.append("timestamp", String(sign.timestamp));
     form.append("signature", sign.signature);
     form.append("folder", sign.folder ?? folder);
-    const res = await fetch(
-      `https://api.cloudinary.com/v1_1/${sign.cloudName}/image/upload`,
-      { method: "POST", body: form },
-    );
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${sign.cloudName}/image/upload`, {
+      method: "POST",
+      body: form,
+    });
     if (!res.ok) {
       const err = (await res.json().catch(() => ({}))) as {
         error?: { message?: string };
       };
-      throw new Error(
-        err.error?.message ?? `Cloudinary upload failed (${res.status})`,
-      );
+      throw new Error(err.error?.message ?? `Cloudinary upload failed (${res.status})`);
     }
     const result = (await res.json()) as { secure_url: string };
     return result.secure_url;
@@ -819,12 +795,9 @@ export const media = {
 
 export const pricing = {
   listPrices(storeId: string, variantId: string) {
-    return request<unknown>(
-      "GET",
-      `/stores/${storeId}/prices${qs({ variantId })}`,
-      undefined,
-      { context: "admin" },
-    ).then((x) => asArray<OrgDoc>(x));
+    return request<unknown>("GET", `/stores/${storeId}/prices${qs({ variantId })}`, undefined, {
+      context: "admin",
+    }).then((x) => asArray<OrgDoc>(x));
   },
   createPrice(
     storeId: string,
@@ -1062,23 +1035,15 @@ export const customRequests = {
       context: "none",
     });
   },
-  list(params?: {
-    status?: string;
-    storeId?: string;
-    limit?: number;
-    skip?: number;
-  }) {
+  list(params?: { status?: string; storeId?: string; limit?: number; skip?: number }) {
     return request<unknown>("GET", `/custom-requests${qs(params)}`, undefined, {
       context: "admin",
     }).then((x) => asArray<CustomRequestDoc>(x));
   },
   get(id: string) {
-    return request<CustomRequestDoc>(
-      "GET",
-      `/custom-requests/${id}`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<CustomRequestDoc>("GET", `/custom-requests/${id}`, undefined, {
+      context: "admin",
+    });
   },
   update(id: string, dto: Record<string, unknown>) {
     return request<CustomRequestDoc>("PATCH", `/custom-requests/${id}`, dto, {
@@ -1094,12 +1059,9 @@ export const customRequests = {
     );
   },
   cancel(id: string) {
-    return request<CustomRequestDoc>(
-      "PATCH",
-      `/custom-requests/${id}/cancel`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<CustomRequestDoc>("PATCH", `/custom-requests/${id}/cancel`, undefined, {
+      context: "admin",
+    });
   },
   createQuote(dto: {
     customRequestId: string;
@@ -1116,28 +1078,19 @@ export const customRequests = {
     validUntil: string;
     notes?: string;
   }) {
-    return request<OrgDoc>(
-      "POST",
-      `/custom-requests/${dto.customRequestId}/quotes`,
-      dto,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/custom-requests/${dto.customRequestId}/quotes`, dto, {
+      context: "admin",
+    });
   },
   listQuotes(id: string) {
-    return request<unknown>(
-      "GET",
-      `/custom-requests/${id}/quotes`,
-      undefined,
-      { context: "admin" },
-    ).then((x) => asArray<OrgDoc>(x));
+    return request<unknown>("GET", `/custom-requests/${id}/quotes`, undefined, {
+      context: "admin",
+    }).then((x) => asArray<OrgDoc>(x));
   },
   sendQuote(crId: string, qId: string) {
-    return request<OrgDoc>(
-      "POST",
-      `/custom-requests/${crId}/quotes/${qId}/send`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/custom-requests/${crId}/quotes/${qId}/send`, undefined, {
+      context: "admin",
+    });
   },
   acceptQuote(crId: string, qId: string) {
     return request<{ orderId: string; paymentUrl?: string }>(
@@ -1148,12 +1101,9 @@ export const customRequests = {
     );
   },
   rejectQuote(crId: string, qId: string) {
-    return request<OrgDoc>(
-      "POST",
-      `/custom-requests/${crId}/quotes/${qId}/reject`,
-      undefined,
-      { context: "customer" },
-    );
+    return request<OrgDoc>("POST", `/custom-requests/${crId}/quotes/${qId}/reject`, undefined, {
+      context: "customer",
+    });
   },
 };
 
@@ -1170,12 +1120,9 @@ export type MeasurementProfileDoc = Record<string, unknown> & {
 
 export const measurements = {
   mine() {
-    return request<unknown>(
-      "GET",
-      "/customers/me/measurements/all",
-      undefined,
-      { context: "customer" },
-    ).then((x) => asArray<MeasurementProfileDoc>(x));
+    return request<unknown>("GET", "/customers/me/measurements/all", undefined, {
+      context: "customer",
+    }).then((x) => asArray<MeasurementProfileDoc>(x));
   },
   upsertMine(dto: {
     countryId: string;
@@ -1184,20 +1131,14 @@ export const measurements = {
     notes?: string;
     fields: { key: string; label: string; value: number }[];
   }) {
-    return request<MeasurementProfileDoc>(
-      "PUT",
-      "/customers/me/measurements",
-      dto,
-      { context: "customer" },
-    );
+    return request<MeasurementProfileDoc>("PUT", "/customers/me/measurements", dto, {
+      context: "customer",
+    });
   },
   update(id: string, dto: Record<string, unknown>) {
-    return request<MeasurementProfileDoc>(
-      "PATCH",
-      `/measurements/${id}`,
-      dto,
-      { context: "customer" },
-    );
+    return request<MeasurementProfileDoc>("PATCH", `/measurements/${id}`, dto, {
+      context: "customer",
+    });
   },
   remove(id: string) {
     return request<void>("DELETE", `/measurements/${id}`, undefined, {
@@ -1205,12 +1146,9 @@ export const measurements = {
     });
   },
   forCustomer(customerId: string) {
-    return request<unknown>(
-      "GET",
-      `/customers/${customerId}/measurements/all`,
-      undefined,
-      { context: "admin" },
-    ).then((x) => asArray<MeasurementProfileDoc>(x));
+    return request<unknown>("GET", `/customers/${customerId}/measurements/all`, undefined, {
+      context: "admin",
+    }).then((x) => asArray<MeasurementProfileDoc>(x));
   },
 };
 
@@ -1281,12 +1219,9 @@ export const productionJobs = {
     });
   },
   cancel(id: string) {
-    return request<OrgDoc>(
-      "PATCH",
-      `/production-jobs/${id}/cancel`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("PATCH", `/production-jobs/${id}/cancel`, undefined, {
+      context: "admin",
+    });
   },
 };
 
@@ -1441,12 +1376,9 @@ export const transfers = {
     id: string,
     dto: { resolution: "accept" | "write_off"; notes?: string | null },
   ) {
-    return request<OrgDoc>(
-      "POST",
-      `/transfers/${id}/resolve-discrepancy`,
-      dto,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/transfers/${id}/resolve-discrepancy`, dto, {
+      context: "admin",
+    });
   },
 };
 
@@ -1470,12 +1402,7 @@ export const stockCounts = {
     });
   },
   start(id: string) {
-    return request<OrgDoc>(
-      "POST",
-      `/stock-counts/${id}/start`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/stock-counts/${id}/start`, undefined, { context: "admin" });
   },
   submitLines(id: string, entries: { variantId: string; countedQty: number }[]) {
     return request<OrgDoc>(
@@ -1486,20 +1413,10 @@ export const stockCounts = {
     );
   },
   submit(id: string) {
-    return request<OrgDoc>(
-      "POST",
-      `/stock-counts/${id}/submit`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/stock-counts/${id}/submit`, undefined, { context: "admin" });
   },
   approve(id: string) {
-    return request<OrgDoc>(
-      "POST",
-      `/stock-counts/${id}/approve`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/stock-counts/${id}/approve`, undefined, { context: "admin" });
   },
 };
 
@@ -1559,12 +1476,9 @@ export const purchaseOrders = {
     });
   },
   list(params?: { storeId?: string; status?: string }) {
-    return request<unknown>(
-      "GET",
-      `/purchase-orders${qs(params)}`,
-      undefined,
-      { context: "admin" },
-    ).then((x) => asArray<OrgDoc>(x));
+    return request<unknown>("GET", `/purchase-orders${qs(params)}`, undefined, {
+      context: "admin",
+    }).then((x) => asArray<OrgDoc>(x));
   },
   get(id: string) {
     return request<OrgDoc>("GET", `/purchase-orders/${id}`, undefined, {
@@ -1572,17 +1486,11 @@ export const purchaseOrders = {
     });
   },
   cancel(id: string) {
-    return request<OrgDoc>(
-      "POST",
-      `/purchase-orders/${id}/cancel`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/purchase-orders/${id}/cancel`, undefined, {
+      context: "admin",
+    });
   },
-  receive(
-    id: string,
-    dto: { lines: { variantId: string; qtyReceived: number }[] },
-  ) {
+  receive(id: string, dto: { lines: { variantId: string; qtyReceived: number }[] }) {
     return request<OrgDoc>("POST", `/purchase-orders/${id}/receive`, dto, {
       context: "admin",
     });
@@ -1658,12 +1566,7 @@ export const salesEvents = {
     });
   },
   cancel(id: string) {
-    return request<OrgDoc>(
-      "PATCH",
-      `/sales-events/${id}/cancel`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("PATCH", `/sales-events/${id}/cancel`, undefined, { context: "admin" });
   },
 };
 
@@ -1681,28 +1584,19 @@ export const giftCards = {
     return request<OrgDoc>("POST", "/gift-cards", dto, { context: "admin" });
   },
   getByCode(code: string) {
-    return request<OrgDoc>(
-      "GET",
-      `/gift-cards/${encodeURIComponent(code)}`,
-      undefined,
-      { context: "none" },
-    );
+    return request<OrgDoc>("GET", `/gift-cards/${encodeURIComponent(code)}`, undefined, {
+      context: "none",
+    });
   },
   redeem(code: string, dto: { appliedAmount: number; orderId: string }) {
-    return request<OrgDoc>(
-      "POST",
-      `/gift-cards/${encodeURIComponent(code)}/redeem`,
-      dto,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/gift-cards/${encodeURIComponent(code)}/redeem`, dto, {
+      context: "admin",
+    });
   },
   void(code: string) {
-    return request<OrgDoc>(
-      "PATCH",
-      `/gift-cards/${encodeURIComponent(code)}/void`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("PATCH", `/gift-cards/${encodeURIComponent(code)}/void`, undefined, {
+      context: "admin",
+    });
   },
 };
 
@@ -1710,12 +1604,9 @@ export const giftCards = {
 
 export const groupOrders = {
   create(dto: Record<string, unknown>) {
-    return request<OrgDoc & { joinUrl?: string }>(
-      "POST",
-      "/group-orders",
-      dto,
-      { context: "admin" },
-    );
+    return request<OrgDoc & { joinUrl?: string }>("POST", "/group-orders", dto, {
+      context: "admin",
+    });
   },
   list(params?: { storeId?: string; status?: string }) {
     return request<unknown>("GET", `/group-orders${qs(params)}`, undefined, {
@@ -1723,12 +1614,9 @@ export const groupOrders = {
     }).then((x) => asArray<OrgDoc>(x));
   },
   getByToken(token: string) {
-    return request<OrgDoc>(
-      "GET",
-      `/group-orders/join/${encodeURIComponent(token)}`,
-      undefined,
-      { context: "none" },
-    );
+    return request<OrgDoc>("GET", `/group-orders/join/${encodeURIComponent(token)}`, undefined, {
+      context: "none",
+    });
   },
   get(id: string) {
     return request<OrgDoc>("GET", `/group-orders/${id}`, undefined, {
@@ -1772,14 +1660,24 @@ export const alterations = {
     });
   },
   assign(id: string, staffId: string) {
-    return request<OrgDoc>("PATCH", `/alterations/${id}/assign`, { staffId }, {
-      context: "admin",
-    });
+    return request<OrgDoc>(
+      "PATCH",
+      `/alterations/${id}/assign`,
+      { staffId },
+      {
+        context: "admin",
+      },
+    );
   },
   updateStatus(id: string, status: string) {
-    return request<OrgDoc>("PATCH", `/alterations/${id}/status`, { status }, {
-      context: "admin",
-    });
+    return request<OrgDoc>(
+      "PATCH",
+      `/alterations/${id}/status`,
+      { status },
+      {
+        context: "admin",
+      },
+    );
   },
 };
 
@@ -1792,12 +1690,9 @@ export const loyalty = {
     });
   },
   account(customerId: string) {
-    return request<OrgDoc>(
-      "GET",
-      `/loyalty/accounts/${customerId}`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("GET", `/loyalty/accounts/${customerId}`, undefined, {
+      context: "admin",
+    });
   },
   redeem(dto: {
     points: number;
@@ -1854,12 +1749,9 @@ export const storeCredit = {
     customerId: string,
     dto: { storeId: string; countryId: string; amount: number; reason: string },
   ) {
-    return request<OrgDoc>(
-      "POST",
-      `/customers/${customerId}/store-credit/credit`,
-      dto,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/customers/${customerId}/store-credit/credit`, dto, {
+      context: "admin",
+    });
   },
   redeem(
     customerId: string,
@@ -1871,12 +1763,9 @@ export const storeCredit = {
       orderId: string | null;
     },
   ) {
-    return request<OrgDoc>(
-      "POST",
-      `/customers/${customerId}/store-credit/redeem`,
-      dto,
-      { context: "customer" },
-    );
+    return request<OrgDoc>("POST", `/customers/${customerId}/store-credit/redeem`, dto, {
+      context: "customer",
+    });
   },
 };
 
@@ -1944,28 +1833,19 @@ export const accounting = {
     });
   },
   closePeriod(id: string) {
-    return request<OrgDoc>(
-      "PATCH",
-      `/accounting/periods/${id}/close`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("PATCH", `/accounting/periods/${id}/close`, undefined, {
+      context: "admin",
+    });
   },
   reopenPeriod(id: string) {
-    return request<OrgDoc>(
-      "PATCH",
-      `/accounting/periods/${id}/reopen`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("PATCH", `/accounting/periods/${id}/reopen`, undefined, {
+      context: "admin",
+    });
   },
   exportPeriod(id: string) {
-    return request<OrgDoc>(
-      "GET",
-      `/accounting/periods/${id}/export`,
-      undefined,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("GET", `/accounting/periods/${id}/export`, undefined, {
+      context: "admin",
+    });
   },
   createExpense(dto: {
     storeId: string;
@@ -2021,9 +1901,14 @@ export const settlements = {
     });
   },
   resolve(id: string, notes: string) {
-    return request<OrgDoc>("PATCH", `/settlements/${id}/resolve`, { notes }, {
-      context: "admin",
-    });
+    return request<OrgDoc>(
+      "PATCH",
+      `/settlements/${id}/resolve`,
+      { notes },
+      {
+        context: "admin",
+      },
+    );
   },
 };
 
@@ -2105,12 +1990,7 @@ export const segments = {
 
 export const newsletters = {
   unsubscribe(token: string) {
-    return request<unknown>(
-      "GET",
-      `/unsubscribe${qs({ token })}`,
-      undefined,
-      { context: "none" },
-    );
+    return request<unknown>("GET", `/unsubscribe${qs({ token })}`, undefined, { context: "none" });
   },
 };
 
@@ -2179,20 +2059,14 @@ export const delivery = {
     };
     sortOrder?: number;
   }) {
-    return request<OrgDoc>(
-      "POST",
-      `/delivery-methods/${dto.deliveryMethodId}/zones`,
-      dto,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("POST", `/delivery-methods/${dto.deliveryMethodId}/zones`, dto, {
+      context: "admin",
+    });
   },
   updateZone(methodId: string, zoneId: string, dto: Record<string, unknown>) {
-    return request<OrgDoc>(
-      "PATCH",
-      `/delivery-methods/${methodId}/zones/${zoneId}`,
-      dto,
-      { context: "admin" },
-    );
+    return request<OrgDoc>("PATCH", `/delivery-methods/${methodId}/zones/${zoneId}`, dto, {
+      context: "admin",
+    });
   },
   calculateFee(dto: {
     deliveryMethodId: string;
@@ -2278,5 +2152,125 @@ export const health = {
         body: (await res.json().catch(() => ({}))) as HealthStatus,
       }))
       .catch(() => ({ ok: false, status: 0, body: {} as HealthStatus }));
+  },
+};
+
+// ── Admin order actions (v2) ─────────────────────────────────────────────────
+
+export const adminOrdersV2 = {
+  fulfil(id: string) {
+    return request<OrgDoc>("PATCH", `/admin/orders/${id}/fulfil`, undefined, {
+      context: "admin",
+    });
+  },
+  cancel(id: string) {
+    return request<OrgDoc>("PATCH", `/admin/orders/${id}/cancel`, undefined, {
+      context: "admin",
+    });
+  },
+  toProduction(id: string) {
+    return request<OrgDoc>("PATCH", `/admin/orders/${id}/production-stage`, undefined, {
+      context: "admin",
+    });
+  },
+};
+
+// ── Admin lookbook (v2) ────────────────────────────────────────────────────────
+
+export const adminLookbookV2 = {
+  adminList() {
+    return request<unknown>("GET", "/lookbooks/admin/list", undefined, {
+      context: "admin",
+    }).then((x) => asArray<OrgDoc>(x));
+  },
+};
+
+// export const adminOrdersV2 = {
+//   fulfil(id: string) {
+//     return request<OrgDoc>("PATCH", `/admin/orders/${id}/fulfil`, undefined, {
+//       context: "admin",
+//     });
+//   },
+//   cancel(id: string) {
+//     return request<OrgDoc>("PATCH", `/admin/orders/${id}/cancel`, undefined, {
+//       context: "admin",
+//     });
+//   },
+//   toProduction(id: string) {
+//     return request<OrgDoc>("PATCH", `/admin/orders/${id}/production-stage`, undefined, {
+//       context: "admin",
+//     });
+//   },
+// };
+
+// Use this instead of the stub adminAnalytics in lib/api.ts.
+
+export const adminAnalyticsV2 = {
+  async metrics() {
+    const data = await request<Record<string, unknown>>(
+      "GET",
+      "/admin/analytics/metrics",
+      undefined,
+      { context: "admin" },
+    );
+    return {
+      totalRevenue: Number(data["revenueBase"] ?? data["totalRevenue"] ?? 0) / 100,
+      totalOrders: Number(data["orderCount"] ?? data["totalOrders"] ?? 0),
+      avgOrderValue: Number(data["averageOrderBase"] ?? data["avgOrderValue"] ?? 0) / 100,
+      pendingOrders: Number(data["pendingCount"] ?? data["pendingOrders"] ?? 0),
+      lowStockCount: Number(data["lowStockCount"] ?? 0),
+      unitsSold: Number(data["unitsSold"] ?? 0),
+    };
+  },
+  async revenueSeries(months = 7) {
+    const data = await request<unknown>(
+      "GET",
+      `/admin/analytics/revenue-series${qs({ months })}`,
+      undefined,
+      { context: "admin" },
+    );
+    const arr = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+    return arr.map((r) => ({
+      month: String(r["month"] ?? ""),
+      year: Number(r["year"] ?? 0),
+      revenue: Number(r["revenue"] ?? 0) / 100,
+      orders: Number(r["orders"] ?? 0),
+    }));
+  },
+  async categoryMix() {
+    const data = await request<unknown>("GET", "/admin/analytics/category-mix", undefined, {
+      context: "admin",
+    });
+    const arr = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+    return arr.map((r) => ({
+      name: String(r["name"] ?? ""),
+      value: Number(r["value"] ?? 0),
+    }));
+  },
+  async topProducts() {
+    const data = await request<unknown>("GET", "/admin/analytics/top-products", undefined, {
+      context: "admin",
+    });
+    const arr = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+    return arr.map((r) => ({
+      productId: String(r["productId"] ?? r["_id"] ?? ""),
+      title: String(r["title"] ?? ""),
+      revenue: Number(r["revenue"] ?? 0) / 100,
+      units: Number(r["units"] ?? 0),
+    }));
+  },
+  async lowStock() {
+    const data = await request<unknown>("GET", "/admin/analytics/low-stock", undefined, {
+      context: "admin",
+    });
+    const arr = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+    return arr.map((r) => ({
+      _id: String(r["_id"] ?? ""),
+      title: String(r["title"] ?? ""),
+      sku: String(r["sku"] ?? ""),
+      stock: Number(r["stock"] ?? r["onHand"] ?? 0),
+      reserved: Number(r["reserved"] ?? 0),
+      categoryName: String(r["storeName"] ?? r["categoryName"] ?? ""),
+    }));
   },
 };
