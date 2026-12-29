@@ -25,11 +25,7 @@ import {
   inventory as v2Inventory,
   orders as v2Orders,
 } from "./api-v2.ts";
-import {
-  toApiCustomOrder,
-  toApiMeasurementProfile,
-  toApiProduct,
-} from "./api-adapters.ts";
+import { toApiCustomOrder, toApiMeasurementProfile, toApiProduct } from "./api-adapters.ts";
 
 function adminScopeIds(): {
   storeId: string | null;
@@ -49,7 +45,6 @@ function storeIdOrThrow(): string {
   return storeId;
 }
 
-
 function scopeIds(): { storeId: string | null; countryId: string | null } {
   try {
     return {
@@ -68,8 +63,7 @@ function rethrowLegacy(err: unknown): never {
   throw err;
 }
 
-export const API_BASE =
-  (import.meta.env.VITE_API_URL ?? "http://localhost:4000") + "/v1";
+export const API_BASE = (import.meta.env.VITE_API_URL ?? "http://localhost:4000") + "/v1";
 
 // ── Session-expired callbacks ──────────────────────────────────────────────────
 
@@ -93,8 +87,7 @@ export function markAdminSessionActive() {
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-export type UserRole =
-  "super_admin" | "merchandiser" | "support_agent" | "customer" | "staff";
+export type UserRole = "super_admin" | "merchandiser" | "support_agent" | "customer" | "staff";
 
 export type AuthUser = {
   id: string;
@@ -259,13 +252,7 @@ export type ApiOrder = {
   shippingZoneName: string | null;
   chargeableWeightGrams: number | null;
   shippingStatus:
-    | "NOT_CALCULATED"
-    | "CALCULATED"
-    | "AWAITING_QUOTE"
-    | "QUOTED"
-    | "PAID"
-    | "PICKUP"
-    | "EXPIRED";
+    "NOT_CALCULATED" | "CALCULATED" | "AWAITING_QUOTE" | "QUOTED" | "PAID" | "PICKUP" | "EXPIRED";
   shippingQuote: ApiShippingQuote | null;
   shippingAdjustments: {
     type: string;
@@ -273,8 +260,7 @@ export type ApiOrder = {
     reason: string;
     createdAt: string;
   }[];
-  productionStage:
-    "cutting" | "sewing" | "quality_check" | "ready" | "delivered" | null;
+  productionStage: "cutting" | "sewing" | "quality_check" | "ready" | "delivered" | null;
   reservationExpiresAt: string | null;
   paidAt: string | null;
   fulfilledAt: string | null;
@@ -394,8 +380,7 @@ async function request<T>(
   body?: unknown,
   opts: { context?: "customer" | "admin" | "none" } = {},
 ): Promise<T> {
-  const context =
-    opts.context ?? (path.startsWith("/admin") ? "admin" : "customer");
+  const context = opts.context ?? (path.startsWith("/admin") ? "admin" : "customer");
 
   const res = await fetch(`${API_BASE}${path}`, {
     method,
@@ -435,18 +420,13 @@ async function handleResponse<T>(res: Response): Promise<T> {
     throw new ApiError(res.status, "Invalid JSON response");
   }
   if (!res.ok || json?.success === false) {
-    throw new ApiError(
-      res.status,
-      (json?.message as string) ?? res.statusText,
-      json,
-    );
+    throw new ApiError(res.status, (json?.message as string) ?? res.statusText, json);
   }
   return (json?.data ?? json) as T;
 }
 
 async function tryRefresh(context: "customer" | "admin"): Promise<boolean> {
-  const endpoint =
-    context === "admin" ? "/admin/auth/refresh" : "/auth/refresh";
+  const endpoint = context === "admin" ? "/admin/auth/refresh" : "/auth/refresh";
   try {
     const res = await fetch(`${API_BASE}${endpoint}`, {
       method: "POST",
@@ -488,12 +468,7 @@ export const geo = {
 // ── Auth — Storefront ──────────────────────────────────────────────────────────
 
 export const auth = {
-  register(dto: {
-    name: string;
-    email: string;
-    password: string;
-    phone?: string;
-  }) {
+  register(dto: { name: string; email: string; password: string; phone?: string }) {
     return request<{ user: AuthUser }>("POST", "/auth/register", dto, {
       context: "none",
     });
@@ -582,9 +557,7 @@ export const catalog = {
     );
     return {
       product: normaliseProduct(res.product),
-      similar: Array.isArray(res.similar)
-        ? res.similar.map(normaliseProduct)
-        : [],
+      similar: Array.isArray(res.similar) ? res.similar.map(normaliseProduct) : [],
     };
   },
   listCategories(type?: "category" | "section") {
@@ -594,12 +567,9 @@ export const catalog = {
     });
   },
   getCategory(slug: string) {
-    return request<ApiCategory>(
-      "GET",
-      `/catalog/categories/${slug}`,
-      undefined,
-      { context: "none" },
-    );
+    return request<ApiCategory>("GET", `/catalog/categories/${slug}`, undefined, {
+      context: "none",
+    });
   },
 };
 
@@ -640,11 +610,7 @@ export type ServerCart = {
   promoCode: string | null;
 };
 
-function cartRequest<T>(
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<T> {
+function cartRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   const guestId = getOrCreateGuestId();
   return request<T>(method, path, body, { context: "customer" });
 
@@ -654,11 +620,7 @@ function cartRequest<T>(
 }
 
 /** Fetch wrapper that always adds X-Guest-Id for cart endpoints. */
-async function cartFetch<T>(
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<T> {
+async function cartFetch<T>(method: string, path: string, body?: unknown): Promise<T> {
   const guestId = getOrCreateGuestId();
   const res = await fetch(`${API_BASE}${path}`, {
     method,
@@ -677,11 +639,7 @@ async function cartFetch<T>(
     if (!res.ok) throw new ApiError(res.status, res.statusText);
   }
   if (!res.ok || json?.success === false) {
-    throw new ApiError(
-      res.status,
-      (json?.message as string) ?? res.statusText,
-      json,
-    );
+    throw new ApiError(res.status, (json?.message as string) ?? res.statusText, json);
   }
   return (json?.data ?? json) as T;
 
@@ -708,19 +666,12 @@ export const cart = {
   }): Promise<ServerCart> {
     return cartFetch<ServerCart>("PATCH", "/cart/lines", dto);
   },
-  removeLine(
-    productId: string,
-    size?: string,
-    color?: string,
-  ): Promise<ServerCart> {
+  removeLine(productId: string, size?: string, color?: string): Promise<ServerCart> {
     const qs = new URLSearchParams();
     if (size) qs.set("size", size);
     if (color) qs.set("color", color);
     const q = qs.toString();
-    return cartFetch<ServerCart>(
-      "DELETE",
-      `/cart/lines/${productId}${q ? `?${q}` : ""}`,
-    );
+    return cartFetch<ServerCart>("DELETE", `/cart/lines/${productId}${q ? `?${q}` : ""}`);
   },
   clear(): Promise<ServerCart> {
     return cartFetch<ServerCart>("DELETE", "/cart");
@@ -778,9 +729,7 @@ export const orders = {
         const record = raw as Record<string, unknown>;
         const order = (record["order"] ?? {}) as Record<string, unknown>;
         const orderId =
-          (record["orderId"] as string | undefined) ??
-          (order["_id"] as string | undefined) ??
-          "";
+          (record["orderId"] as string | undefined) ?? (order["_id"] as string | undefined) ?? "";
         const guestJwt = record["guestJwt"] as string | undefined;
         if (orderId && guestJwt) saveGuestJwt(orderId, guestJwt);
         return {
@@ -790,9 +739,7 @@ export const orders = {
             status: String(order["status"] ?? "pending_payment"),
           } as unknown as ApiOrder,
           checkoutUrl: (record["paymentUrl"] as string | undefined) ?? null,
-          reference: String(
-            record["reference"] ?? order["orderNumber"] ?? orderId,
-          ),
+          reference: String(record["reference"] ?? order["orderNumber"] ?? orderId),
           guestJwt,
         };
       })
@@ -820,23 +767,37 @@ export const orders = {
   },
   getByReference(ref: string) {
     void ref;
-    throw new ApiError(
-      404,
-      "Order lookup by reference is not available on backend-v2 yet.",
-    );
+    throw new ApiError(404, "Order lookup by reference is not available on backend-v2 yet.");
   },
-  pay(
-    id: string,
-    provider?: "paystack" | "flutterwave" | "stripe",
-    linkToken?: string,
-  ) {
-    void id;
-    void provider;
+  pay(id: string, provider?: "paystack" | "flutterwave" | "stripe", linkToken?: string) {
     void linkToken;
-    // backend-v2 initiates payment from the gateway webhook/redirect flow and
-    // does not expose a storefront pay-initiation route yet; returning a null
-    // URL lets the tracking page fall back to its status copy.
-    return Promise.resolve({ checkoutUrl: null as string | null, reference: "" });
+    // backend-v2: POST /orders/:id/pay returns { checkoutUrl, reference, provider, currency }
+    return import("./api-v2.ts")
+      .then(({ API_V2_BASE, getAccessToken, getGuestJwt }) => {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        const token =
+          getGuestJwt(id) ?? getAccessToken("customer") ?? getAccessToken("admin") ?? undefined;
+        if (token) headers["Authorization"] = `Bearer ${token}`;
+        return fetch(`${API_V2_BASE}/orders/${encodeURIComponent(id)}/pay`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(provider ? { provider } : {}),
+        });
+      })
+      .then(async (res) => {
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new ApiError(res.status, (json as { message?: string }).message ?? res.statusText);
+        }
+        const data = (json as Record<string, unknown>)["data"] ?? json;
+        const r = data as Record<string, unknown>;
+        return {
+          checkoutUrl: (r["checkoutUrl"] as string | null) ?? null,
+          reference: String(r["reference"] ?? ""),
+        };
+      });
   },
   requestRequote(id: string) {
     void id;
@@ -857,11 +818,7 @@ export const orders = {
 
 export const payments = {
   initialize(dto: { orderId: string; provider: "paystack" | "flutterwave" }) {
-    return request<{ checkoutUrl: string; reference: string }>(
-      "POST",
-      "/payments/initialize",
-      dto,
-    );
+    return request<{ checkoutUrl: string; reference: string }>("POST", "/payments/initialize", dto);
   },
 };
 
@@ -889,10 +846,7 @@ export const customOrders = {
   }) {
     const { storeId, countryId } = scopeIds();
     if (!storeId || !countryId) {
-      throw new ApiError(
-        400,
-        "Store scope is still loading — try again in a moment.",
-      );
+      throw new ApiError(400, "Store scope is still loading — try again in a moment.");
     }
     const inline: Record<string, number> = {};
     for (const field of dto.measurement?.measurements ?? []) {
@@ -902,9 +856,7 @@ export const customOrders = {
       dto.customerName ? `Name: ${dto.customerName}` : null,
       dto.customerPhone ? `Phone: ${dto.customerPhone}` : null,
       dto.fabricChoice ? `Fabric: ${dto.fabricChoice}` : null,
-      dto.measurement?.profileId
-        ? `Measurement profile: ${dto.measurement.profileId}`
-        : null,
+      dto.measurement?.profileId ? `Measurement profile: ${dto.measurement.profileId}` : null,
     ]
       .filter(Boolean)
       .join("\n");
@@ -954,18 +906,10 @@ export const customOrders = {
     const quotes = await v2CustomRequests
       .listQuotes(id)
       .catch(() => [] as Record<string, unknown>[]);
-    const quote =
-      ([...quotes]
-        .reverse()
-        .find((q) => String(q["status"] ?? "") === "sent") ??
-        quotes[quotes.length - 1]) as
-        | (Record<string, unknown> & { _id?: string })
-        | undefined;
+    const quote = ([...quotes].reverse().find((q) => String(q["status"] ?? "") === "sent") ??
+      quotes[quotes.length - 1]) as (Record<string, unknown> & { _id?: string }) | undefined;
     if (!quote) {
-      throw new ApiError(
-        404,
-        "No quote is available to accept for this request yet.",
-      );
+      throw new ApiError(404, "No quote is available to accept for this request yet.");
     }
     const result = await v2CustomRequests
       .acceptQuote(id, String(quote["_id"]))
@@ -973,8 +917,9 @@ export const customOrders = {
     const record = (result ?? {}) as Record<string, unknown>;
     return {
       checkoutUrl:
-        ((record["paymentUrl"] as string | undefined) ??
-          (record["checkoutUrl"] as string | undefined)) ?? "",
+        (record["paymentUrl"] as string | undefined) ??
+        (record["checkoutUrl"] as string | undefined) ??
+        "",
       paymentReference: String(record["orderId"] ?? ""),
     };
   },
@@ -987,9 +932,7 @@ export const measurements = {
   list() {
     return v2Measurements
       .mine()
-      .then((docs) =>
-        docs.map((doc) => toApiMeasurementProfile(doc as never)),
-      )
+      .then((docs) => docs.map((doc) => toApiMeasurementProfile(doc as never)))
       .catch(rethrowLegacy);
   },
   get(id: string) {
@@ -1010,10 +953,7 @@ export const measurements = {
   }) {
     const { countryId } = scopeIds();
     if (!countryId) {
-      throw new ApiError(
-        400,
-        "Store scope is still loading — try again in a moment.",
-      );
+      throw new ApiError(400, "Store scope is still loading — try again in a moment.");
     }
     return v2Measurements
       .upsertMine({
@@ -1094,13 +1034,7 @@ export const adminMedia = {
         folder: string;
       };
     };
-    const {
-      apiKey,
-      cloudName,
-      timestamp,
-      signature,
-      folder: signedFolder,
-    } = signJson.data;
+    const { apiKey, cloudName, timestamp, signature, folder: signedFolder } = signJson.data;
 
     // Step 2: upload directly to Cloudinary.
     // Only send fields that were included in the signature — folder + timestamp.
@@ -1113,10 +1047,10 @@ export const adminMedia = {
     form.append("signature", signature);
     form.append("folder", signedFolder);
 
-    const uploadRes = await fetch(
-      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-      { method: "POST", body: form },
-    );
+    const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+      method: "POST",
+      body: form,
+    });
     if (!uploadRes.ok) {
       const err = await uploadRes.json().catch(() => ({}));
       throw new Error(
@@ -1133,12 +1067,7 @@ export const adminMedia = {
 
 export const adminCatalog = {
   /** backend-v2 seam — store-scoped catalogue with immutable price records. */
-  async listProducts(params?: {
-    q?: string;
-    status?: string;
-    page?: number;
-    limit?: number;
-  }) {
+  async listProducts(params?: { q?: string; status?: string; page?: number; limit?: number }) {
     void params;
     const storeId = storeIdOrThrow();
     const items = await v2Catalogue.listProducts(storeId, {
@@ -1148,9 +1077,7 @@ export const adminCatalog = {
     const mapped = items.map((item) => toApiProduct(item, []));
     const filtered =
       params?.status && params.status !== "all"
-        ? mapped.filter((p) =>
-            params.status === "active" ? p.status === "active" : true,
-          )
+        ? mapped.filter((p) => (params.status === "active" ? p.status === "active" : true))
         : mapped;
     return {
       items: filtered,
@@ -1197,13 +1124,10 @@ export const adminCatalog = {
   async updateProduct(id: string, dto: unknown) {
     const body = (dto ?? {}) as Record<string, unknown>;
     await v2AdminCatalogue.updateStoreProduct(id, {
-      name:
-        (body["title"] as string | undefined) ??
-        (body["name"] as string | undefined),
+      name: (body["title"] as string | undefined) ?? (body["name"] as string | undefined),
       description: (body["description"] as string | undefined) ?? undefined,
       images: (body["images"] as string[] | undefined) ?? undefined,
-      isActive:
-        body["status"] === undefined ? undefined : body["status"] !== "draft",
+      isActive: body["status"] === undefined ? undefined : body["status"] !== "draft",
     });
     const rows = await this.listProducts();
     return rows.items.find((p) => p._id === id) ?? ({ _id: id } as ApiProduct);
@@ -1222,8 +1146,7 @@ export const adminCatalog = {
     // setter maps onto a receive movement for the cached variant.
     const storeId = storeIdOrThrow();
     const { cachedVariantId } = await import("./api-adapters.ts");
-    const variantId =
-      cachedVariantId(storeId, dto.productId) ?? dto.productId;
+    const variantId = cachedVariantId(storeId, dto.productId) ?? dto.productId;
     await v2Inventory.receiveStock(storeId, {
       variantId,
       qty: dto.stock,
@@ -1255,17 +1178,11 @@ export const adminCatalog = {
   async updateCategory(id: string, dto: unknown) {
     void id;
     void dto;
-    throw new ApiError(
-      501,
-      "backend-v2 replaces categories with master-product references.",
-    );
+    throw new ApiError(501, "backend-v2 replaces categories with master-product references.");
   },
   async deleteCategory(id: string) {
     void id;
-    throw new ApiError(
-      501,
-      "backend-v2 replaces categories with master-product references.",
-    );
+    throw new ApiError(501, "backend-v2 replaces categories with master-product references.");
   },
   async listBrands() {
     return [] as { _id: string; name: string; slug: string }[];
@@ -1284,15 +1201,18 @@ export const adminCatalog = {
 export const adminOrders = {
   /** backend-v2 seam — scope-filtered order list mapped to ApiOrder rows. */
   async list(params?: { status?: string; page?: number; limit?: number }) {
-    void params;
     const { toApiOrder } = await import("./api-adapters.ts");
-    const docs = await v2Orders.list({});
+    const docs = await v2Orders.list({
+      status: params?.status,
+      limit: params?.limit ?? 50,
+      skip: params?.page != null && params.page > 1 ? (params.page - 1) * (params.limit ?? 50) : 0,
+    });
     const mapped = docs.map((doc) => toApiOrder(doc as never));
     return {
       items: mapped,
       total: mapped.length,
-      page: 1,
-      limit: mapped.length || 20,
+      page: params?.page ?? 1,
+      limit: (params?.limit ?? mapped.length) || 20,
       pages: 1,
     } as Paginated<ApiOrder>;
   },
@@ -1314,10 +1234,7 @@ export const adminOrders = {
     void id;
     void stage;
     void note;
-    throw new ApiError(
-      501,
-      "backend-v2 moved production stages to production jobs.",
-    );
+    throw new ApiError(501, "backend-v2 moved production stages to production jobs.");
   },
 };
 
@@ -1325,12 +1242,7 @@ export const adminOrders = {
 
 export const adminCustomOrders = {
   /** backend-v2 seam — custom requests, latest quote folded into each row. */
-  async list(params?: {
-    status?: string;
-    email?: string;
-    page?: number;
-    limit?: number;
-  }) {
+  async list(params?: { status?: string; email?: string; page?: number; limit?: number }) {
     void params;
     const docs = await v2CustomRequests.list({});
     const rows = await Promise.all(
@@ -1338,9 +1250,7 @@ export const adminCustomOrders = {
         const base = toApiCustomOrder(doc as never);
         try {
           const quotes = await v2CustomRequests.listQuotes(String(doc._id));
-          const latest = quotes[quotes.length - 1] as
-            | Record<string, unknown>
-            | undefined;
+          const latest = quotes[quotes.length - 1] as Record<string, unknown> | undefined;
           if (latest && latest["total"] != null) {
             base.quotedPrice = Number(latest["total"]) / 100;
           }
@@ -1396,20 +1306,13 @@ export const adminCustomOrders = {
   ) {
     void stage;
     void note;
-    throw new ApiError(
-      501,
-      "backend-v2 moved production stages to production jobs.",
-    );
+    throw new ApiError(501, "backend-v2 moved production stages to production jobs.");
   },
   async markCompleted(id: string) {
     await v2CustomRequests.update(id, { status: "completed" });
     return toApiCustomOrder((await v2CustomRequests.get(id)) as never);
   },
-  async updateStatus(
-    id: string,
-    status: "cancelled" | "refunded",
-    note?: string,
-  ) {
+  async updateStatus(id: string, status: "cancelled" | "refunded", note?: string) {
     void note;
     await v2CustomRequests.update(id, { status });
     return toApiCustomOrder((await v2CustomRequests.get(id)) as never);
@@ -1431,23 +1334,20 @@ export const adminAnalytics = {
       ),
     );
     const revenueMinor = paid.reduce(
-      (sum, doc) =>
-        sum + Number((doc as Record<string, unknown>)["total"] ?? 0),
+      (sum, doc) => sum + Number((doc as Record<string, unknown>)["total"] ?? 0),
       0,
     );
     const lowStock = storeId
-      ? (
-          await v2Catalogue.listProducts(storeId, { limit: 200 })
-        ).filter((item) => item.totalAvailableStock <= 3).length
+      ? (await v2Catalogue.listProducts(storeId, { limit: 200 })).filter(
+          (item) => item.totalAvailableStock <= 3,
+        ).length
       : 0;
     return {
       totalRevenue: revenueMinor / 100,
       totalOrders: docs.length,
       unitsSold: paid.reduce(
         (sum, doc) =>
-          sum +
-          (((doc as Record<string, unknown>)["lines"] as unknown[] | undefined)
-            ?.length ?? 0),
+          sum + (((doc as Record<string, unknown>)["lines"] as unknown[] | undefined)?.length ?? 0),
         0,
       ),
       avgOrderValue: paid.length ? revenueMinor / 100 / paid.length : 0,
@@ -1472,11 +1372,8 @@ export const adminAnalytics = {
     const counts = new Map<string, number>();
     for (const item of items) {
       const meta = (item as unknown as Record<string, unknown>)["metadata"] as
-        | Record<string, unknown>
-        | undefined;
-      const key = String(
-        meta?.["categorySlug"] ?? meta?.["category"] ?? "other",
-      );
+        Record<string, unknown> | undefined;
+      const key = String(meta?.["categorySlug"] ?? meta?.["category"] ?? "other");
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     const total = [...counts.values()].reduce((a, b) => a + b, 0) || 1;
@@ -1599,11 +1496,7 @@ export const adminShipping = {
     return request<ApiShippingZone>("POST", "/admin/shipping/zones", dto);
   },
   updateZone(id: string, dto: Partial<Omit<ApiShippingZone, "_id">>) {
-    return request<ApiShippingZone>(
-      "PATCH",
-      `/admin/shipping/zones/${id}`,
-      dto,
-    );
+    return request<ApiShippingZone>("PATCH", `/admin/shipping/zones/${id}`, dto);
   },
   deleteZone(id: string) {
     return request<void>("DELETE", `/admin/shipping/zones/${id}`);
@@ -1623,38 +1516,22 @@ export const adminShipping = {
       validDays?: number;
     },
   ) {
-    return request<ApiOrder>(
-      "POST",
-      `/admin/shipping/orders/${orderId}/quote`,
-      dto,
-    );
+    return request<ApiOrder>("POST", `/admin/shipping/orders/${orderId}/quote`, dto);
   },
   overrideFee(orderId: string, dto: { amount: number; reason: string }) {
-    return request<ApiOrder>(
-      "PATCH",
-      `/admin/shipping/orders/${orderId}/shipping-fee`,
-      dto,
-    );
+    return request<ApiOrder>("PATCH", `/admin/shipping/orders/${orderId}/shipping-fee`, dto);
   },
   createAdjustment(
     orderId: string,
     dto: { type: "refund" | "extra_charge"; amount: number; reason: string },
   ) {
-    return request<ApiOrder>(
-      "POST",
-      `/admin/orders/${orderId}/shipping-adjustment`,
-      dto,
-    );
+    return request<ApiOrder>("POST", `/admin/orders/${orderId}/shipping-adjustment`, dto);
   },
   getSettings() {
     return request<ApiShippingSettings>("GET", "/admin/shipping/settings");
   },
   updateSettings(dto: Partial<ApiShippingSettings>) {
-    return request<ApiShippingSettings>(
-      "PATCH",
-      "/admin/shipping/settings",
-      dto,
-    );
+    return request<ApiShippingSettings>("PATCH", "/admin/shipping/settings", dto);
   },
 };
 
@@ -1785,10 +1662,7 @@ export const adminCountries = {
   create(dto: Omit<ApiCountry, "_id" | "createdAt" | "updatedAt">) {
     return request<ApiCountry>("POST", "/admin/countries", dto);
   },
-  update(
-    id: string,
-    dto: Partial<Omit<ApiCountry, "_id" | "createdAt" | "updatedAt">>,
-  ) {
+  update(id: string, dto: Partial<Omit<ApiCountry, "_id" | "createdAt" | "updatedAt">>) {
     return request<ApiCountry>("PATCH", `/admin/countries/${id}`, dto);
   },
 };
@@ -1817,10 +1691,7 @@ export const adminStores = {
   create(dto: Omit<ApiStore, "_id" | "createdAt" | "updatedAt">) {
     return request<ApiStore>("POST", "/admin/stores", dto);
   },
-  update(
-    id: string,
-    dto: Partial<Omit<ApiStore, "_id" | "createdAt" | "updatedAt">>,
-  ) {
+  update(id: string, dto: Partial<Omit<ApiStore, "_id" | "createdAt" | "updatedAt">>) {
     return request<ApiStore>("PATCH", `/admin/stores/${id}`, dto);
   },
 };
@@ -1888,8 +1759,7 @@ export type ApiReturn = {
   customerId?: string;
   customerEmail?: string;
   items: ApiReturnItem[];
-  status:
-    "pending" | "approved" | "received" | "inspected" | "resolved" | "rejected";
+  status: "pending" | "approved" | "received" | "inspected" | "resolved" | "rejected";
   resolution?: "restock" | "refund" | "exchange" | null;
   notes?: string;
   createdAt: string;
@@ -1917,16 +1787,10 @@ export const adminReturns = {
   receive(id: string) {
     return request<ApiReturn>("PATCH", `/returns/${id}/receive`);
   },
-  inspect(
-    id: string,
-    dto: { items: { productId: string; condition: string }[] },
-  ) {
+  inspect(id: string, dto: { items: { productId: string; condition: string }[] }) {
     return request<ApiReturn>("PATCH", `/returns/${id}/inspect`, dto);
   },
-  resolve(
-    id: string,
-    dto: { resolution: "restock" | "refund" | "exchange"; notes?: string },
-  ) {
+  resolve(id: string, dto: { resolution: "restock" | "refund" | "exchange"; notes?: string }) {
     return request<ApiReturn>("PATCH", `/returns/${id}/resolve`, dto);
   },
 };
@@ -1948,14 +1812,7 @@ export type ApiTransfer = {
   fromStoreName?: string;
   toStoreName?: string;
   items: ApiTransferItem[];
-  status:
-    | "draft"
-    | "requested"
-    | "approved"
-    | "rejected"
-    | "shipped"
-    | "received"
-    | "resolved";
+  status: "draft" | "requested" | "approved" | "rejected" | "shipped" | "received" | "resolved";
   notes?: string;
   createdAt: string;
   updatedAt?: string;
@@ -1993,10 +1850,7 @@ export const adminTransfers = {
   ship(id: string, dto?: { trackingRef?: string }) {
     return request<ApiTransfer>("POST", `/transfers/${id}/ship`, dto ?? {});
   },
-  receive(
-    id: string,
-    dto: { items: { productId: string; receivedQty: number }[] },
-  ) {
+  receive(id: string, dto: { items: { productId: string; receivedQty: number }[] }) {
     return request<ApiTransfer>("POST", `/transfers/${id}/receive`, dto);
   },
 };
@@ -2046,15 +1900,8 @@ export const adminStockCounts = {
   start(id: string) {
     return request<ApiStockCount>("POST", `/stock-counts/${id}/start`);
   },
-  submitLines(
-    id: string,
-    dto: { lines: { productId: string; countedQty: number }[] },
-  ) {
-    return request<ApiStockCount>(
-      "POST",
-      `/stock-counts/${id}/submit-lines`,
-      dto,
-    );
+  submitLines(id: string, dto: { lines: { productId: string; countedQty: number }[] }) {
+    return request<ApiStockCount>("POST", `/stock-counts/${id}/submit-lines`, dto);
   },
   submit(id: string) {
     return request<ApiStockCount>("POST", `/stock-counts/${id}/submit`);

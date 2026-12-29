@@ -3,7 +3,6 @@
  * Keeps page components clean — one import, one hook call.
  */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
 import {
   catalog,
   orders,
@@ -25,7 +24,6 @@ import {
   lookbooks as v2Lookbooks,
   measurements as v2Measurements,
   orders as v2Orders,
-  payments as v2Payments,
   type ProductListItem,
   type VariantView,
 } from "../lib/api-v2.ts";
@@ -40,7 +38,6 @@ import {
   toApiMeasurementProfile,
   toApiOrder,
   toApiProduct,
-  toOrderReference,
 } from "../lib/api-adapters.ts";
 import { useStoreScope } from "../components/providers/scope.tsx";
 
@@ -208,7 +205,22 @@ export function useCategories(type?: "category" | "section") {
 export function useMyOrders(page = 1) {
   return useQuery({
     queryKey: ["my-orders", page],
-    queryFn: async (): Promise<Paginated<import("../lib/api.ts").ApiOrder>> => emptyPage(),
+    queryFn: async (): Promise<Paginated<import("../lib/api.ts").ApiOrder>> => {
+      const { orders: v2Orders } = await import("../lib/api-v2.ts");
+      const { toApiOrder } = await import("../lib/api-adapters.ts");
+      const docs = await v2Orders.list({
+        limit: 20,
+        skip: (page - 1) * 20,
+      });
+      const mapped = docs.map((doc) => toApiOrder(doc as never));
+      return {
+        items: mapped,
+        total: mapped.length,
+        page,
+        limit: 20,
+        pages: Math.max(1, Math.ceil(mapped.length / 20)),
+      };
+    },
     staleTime: 0,
     meta: { persist: false },
   });
@@ -242,25 +254,69 @@ const ORDER_STATUS_TERMINAL = new Set([
 ]);
 
 /**
- * Used by the checkout confirmation page. backend-v2 confirms payment through
- * the payments status endpoint; polling stops at a terminal payment state or
- * after ~45s.
+ * Used by the checkout confirmation page. With webhooks as the payment
+ * confirmation mechanism, the confirm page polls until the backend marks the
+ * payment as succeeded (or failed). There is no timeout — webhook delivery
+ * can be slow and the customer should not see a "failed" state just because
+ * the webhook was delayed.
+ *
+ * Two cases:
+ *   - Gateway redirect (Paystack/Flutterwave): ref = gateway payment reference.
+ *     Poll GET /payments/:ref/status. The webhook will flip paymentStatus to
+ *     "succeeded" and the order to "paid" once it arrives.
+ *   - Quote flow: ref = order number passed by the checkout page.
+ *     The payment status endpoint will 404 (no payment yet); fall back to
+ *     GET /orders/reference/:ref to get order status.
  */
 export function useOrderByReference(ref: string | null) {
-  const startRef = useRef(Date.now());
   return useQuery({
     queryKey: ["order-by-ref", ref],
-    queryFn: async () =>
-      toOrderReference((await v2Payments.statusByReference(ref!)) as Record<string, unknown>),
+    queryFn: async (): Promise<import("../lib/api.ts").OrderReferenceStatus> => {
+      const { payments: v2Pay, orders: v2Ord } = await import("../lib/api-v2.ts");
+      const { toOrderReference, toApiOrder } = await import("../lib/api-adapters.ts");
+      try {
+        // Try payment-reference lookup first (post-gateway-redirect path)
+        const result = await v2Pay.statusByReference(ref!);
+        const mapped = toOrderReference(result as Record<string, unknown>);
+        // If we got a status but no order _id (payment endpoint doesn't
+        // return order data), load the order separately so the confirm page
+        // can render the tracking link.
+        if (!mapped._id && mapped.status === "paid") {
+          try {
+            const order = await v2Ord.get(ref!);
+            const o = toApiOrder(order as never);
+            mapped._id = o._id;
+            mapped.orderNumber = mapped.orderNumber || o.orderNumber;
+            mapped.customerEmail = mapped.customerEmail ?? o.customerEmail;
+          } catch {
+            /* order lookup failed — _id stays empty */
+          }
+        }
+        return mapped;
+      } catch {
+        // Fall back to order-number lookup (quote-flow path or missing payment)
+        const { toApiOrder } = await import("../lib/api-adapters.ts");
+        const order = await v2Ord.get(ref!);
+        const mapped = toApiOrder(order as never);
+        return {
+          _id: mapped._id,
+          orderNumber: mapped.orderNumber,
+          status: mapped.status as import("../lib/api.ts").OrderReferenceStatus["status"],
+          customerEmail: mapped.customerEmail,
+          customerName: mapped.customerName,
+          paymentProvider: mapped.paymentProvider,
+          checkoutUrl: mapped.checkoutUrl,
+        };
+      }
+    },
     enabled: !!ref,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status && ORDER_STATUS_TERMINAL.has(status)) return false;
-      if (Date.now() - startRef.current > 45_000) return false;
-      return 2500;
+      return 5_000;
     },
     staleTime: 0,
-    retry: 1,
+    retry: 2,
     meta: { persist: false },
   });
 }
@@ -284,7 +340,23 @@ export function useOrderProductionHistory(orderId: string) {
 export function useMyCustomOrders(page = 1) {
   return useQuery({
     queryKey: ["my-custom-orders", page],
-    queryFn: async (): Promise<Paginated<import("../lib/api.ts").ApiCustomOrder>> => emptyPage(),
+    queryFn: async (): Promise<Paginated<import("../lib/api.ts").ApiCustomOrder>> => {
+      const { customRequests } = await import("../lib/api-v2.ts");
+      const docs = await customRequests.list({
+        limit: 20,
+        skip: (page - 1) * 20,
+      });
+      // toApiCustomOrder is sync — map each doc
+      const { toApiCustomOrder } = await import("../lib/api-adapters.ts");
+      const mapped = docs.map((doc) => toApiCustomOrder(doc as never));
+      return {
+        items: mapped,
+        total: mapped.length,
+        page,
+        limit: 20,
+        pages: Math.max(1, Math.ceil(mapped.length / 20)),
+      };
+    },
     staleTime: 0,
     refetchInterval: 30_000,
   });
@@ -522,11 +594,18 @@ export function useAdminUpdateProductionStage() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, stage, note }: { id: string; stage: string; note?: string }) =>
-      import("../lib/api-v2.ts").then(({ adminOrdersV2, productionJobs }) =>
-        // Try moving the production job first; fall back to order-level transition
-        productionJobs
-          .update(id, { status: stage, note })
-          .catch(() => adminOrdersV2.toProduction(id)),
+      import("../lib/api-v2.ts").then(({ productionJobs }) =>
+        // Look up the production job whose orderId matches, then update it.
+        // Fall back to treating `id` as a direct job id if no job is found.
+        productionJobs.list().then((jobs) => {
+          const job = jobs.find(
+            (j) =>
+              String((j as Record<string, unknown>)["orderId"] ?? "") === id ||
+              String((j as Record<string, unknown>)["_id"] ?? "") === id,
+          );
+          const jobId = job ? String((job as Record<string, unknown>)["_id"] ?? id) : id;
+          return productionJobs.update(jobId, { status: stage, note });
+        }),
       ),
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: ["admin-orders"], refetchType: "all" });
@@ -589,7 +668,16 @@ export function useAdminUpdateCustomOrderProductionStage() {
       note?: string;
     }) =>
       import("../lib/api-v2.ts").then(({ productionJobs }) =>
-        productionJobs.update(id, { status: stage, note }),
+        productionJobs.list().then((jobs) => {
+          const job = jobs.find(
+            (j) =>
+              String((j as Record<string, unknown>)["customRequestId"] ?? "") === id ||
+              String((j as Record<string, unknown>)["orderId"] ?? "") === id ||
+              String((j as Record<string, unknown>)["_id"] ?? "") === id,
+          );
+          const jobId = job ? String((job as Record<string, unknown>)["_id"] ?? id) : id;
+          return productionJobs.update(jobId, { status: stage, note });
+        }),
       ),
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: ["admin-custom-orders"] });
@@ -1078,7 +1166,73 @@ export function useAdminPosOrders(params?: Parameters<typeof adminPos.listOrders
 export function useAdminCreatePosOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: Parameters<typeof adminPos.createOrder>[0]) => adminPos.createOrder(dto),
+    mutationFn: (dto: {
+      storeId: string;
+      countryId: string;
+      items: { productId: string; qty: number; unitPrice: number }[];
+      paymentMethod: "cash" | "bank_transfer" | "card";
+      total: number;
+    }) =>
+      import("../lib/api-v2.ts").then(async ({ pos, adminCatalogue }) => {
+        const { storeId, countryId, items, paymentMethod, total } = dto;
+        // Map legacy items (productId) to v2 lines (variantId + storeProductId).
+        // For each product, fetch its variants and use the first active one.
+        const lines = await Promise.all(
+          items.map(async ({ productId, qty }) => {
+            let variantId = productId; // fallback: treat productId as variantId
+            try {
+              const variant = await adminCatalogue.getVariant(productId).catch(() => null);
+              if (variant) {
+                variantId = String((variant as Record<string, unknown>)["_id"] ?? productId);
+              } else {
+                // productId is a storeProductId — list its variants
+                const { catalogue } = await import("../lib/api-v2.ts");
+                const variants = await catalogue.listVariants(storeId, productId).catch(() => []);
+                if (variants.length > 0) variantId = variants[0]._id;
+              }
+            } catch {
+              // keep fallback
+            }
+            return {
+              variantId,
+              storeProductId: productId,
+              qty,
+            };
+          }),
+        );
+        const order = await pos.createOrder({
+          storeId,
+          countryId,
+          lines,
+          posPayment: {
+            method:
+              paymentMethod === "bank_transfer"
+                ? "bank_transfer"
+                : paymentMethod === "card"
+                  ? "card_terminal"
+                  : "cash",
+            paidAmount: total,
+          },
+        });
+        const r = order as Record<string, unknown>;
+        // Return a minimal ApiPosOrder shape so the receipt renders
+        return {
+          _id: String(r["_id"] ?? ""),
+          storeId,
+          countryId,
+          items: items.map((i) => ({
+            productId: i.productId,
+            sku: "",
+            title: "",
+            qty: i.qty,
+            unitPrice: i.unitPrice,
+          })),
+          total,
+          paymentMethod,
+          status: String(r["status"] ?? "paid"),
+          createdAt: String(r["createdAt"] ?? new Date().toISOString()),
+        };
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-pos-orders"] }),
   });
 }

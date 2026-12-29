@@ -58,10 +58,7 @@ export function readCartMeta(): Record<string, CartMetaEntry> {
   }
 }
 
-export function rememberCartMeta(
-  variantId: string,
-  entry: CartMetaEntry,
-): void {
+export function rememberCartMeta(variantId: string, entry: CartMetaEntry): void {
   const map = readCartMeta();
   map[variantId] = entry;
   try {
@@ -96,10 +93,7 @@ function variantKey(productId: string, size?: string, color?: string): string {
   return `${productId}|${(size ?? "").toLowerCase()}|${(color ?? "").toLowerCase()}`;
 }
 
-export function rememberVariants(
-  storeProductId: string,
-  variants: VariantView[],
-): void {
+export function rememberVariants(storeProductId: string, variants: VariantView[]): void {
   byProduct.set(storeProductId, variants);
   for (const variant of variants) {
     const size = variant.attributes?.["size"] ?? variant.attributes?.["Size"];
@@ -141,9 +135,7 @@ export async function resolveVariantId(
   const cached = cachedVariants(storeProductId);
   const variants =
     cached ??
-    (storeId
-      ? await catalogue.listVariants(storeId, storeProductId).catch(() => [])
-      : []);
+    (storeId ? await catalogue.listVariants(storeId, storeProductId).catch(() => []) : []);
   if (variants.length === 0) return null;
   rememberVariants(storeProductId, variants);
 
@@ -156,14 +148,9 @@ export async function resolveVariantId(
         String(val).toLowerCase(),
       ]),
     );
-    const sizeOk =
-      !wantedSize ||
-      attrs["size"] === wantedSize ||
-      attrs["sizes"] === wantedSize;
+    const sizeOk = !wantedSize || attrs["size"] === wantedSize || attrs["sizes"] === wantedSize;
     const colorOk =
-      !wantedColor ||
-      attrs["color"] === wantedColor ||
-      attrs["colour"] === wantedColor;
+      !wantedColor || attrs["color"] === wantedColor || attrs["colour"] === wantedColor;
     return sizeOk && colorOk;
   });
   return (match ?? variants[0])._id;
@@ -190,15 +177,10 @@ function asRecordArray(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
 }
 
-function meta(item: ProductListItem | Record<string, unknown>): Record<
-  string,
-  unknown
-> {
+function meta(item: ProductListItem | Record<string, unknown>): Record<string, unknown> {
   const record = item as Record<string, unknown>;
   const metadata = record["metadata"];
-  return metadata && typeof metadata === "object"
-    ? (metadata as Record<string, unknown>)
-    : {};
+  return metadata && typeof metadata === "object" ? (metadata as Record<string, unknown>) : {};
 }
 
 function tagsOf(item: ProductListItem): string[] {
@@ -216,19 +198,12 @@ function specsOf(item: ProductListItem): { label: string; value: string }[] {
     }));
   }
   const description = item.description ?? "";
-  return description
-    ? [{ label: "About", value: description.slice(0, 240) }]
-    : [];
+  return description ? [{ label: "About", value: description.slice(0, 240) }] : [];
 }
 
 function sizesFromVariants(variants: VariantView[]): string[] {
   const sizes = variants
-    .map(
-      (v) =>
-        v.attributes?.["size"] ??
-        v.attributes?.["Size"] ??
-        v.attributes?.["sizes"],
-    )
+    .map((v) => v.attributes?.["size"] ?? v.attributes?.["Size"] ?? v.attributes?.["sizes"])
     .filter((s): s is string => Boolean(s));
   return [...new Set(sizes)];
 }
@@ -247,14 +222,10 @@ export function toApiProduct(
 ): import("./api.ts").ApiProduct {
   const m = meta(item);
   const categorySlug =
-    (m["categorySlug"] as string | undefined) ??
-    (m["category"] as string | undefined) ??
-    "women";
+    (m["categorySlug"] as string | undefined) ?? (m["category"] as string | undefined) ?? "women";
   const categoryName =
-    (m["categoryName"] as string | undefined) ??
-    String(categorySlug).replace(/[-_]/g, " ");
-  const images =
-    item.imageUrls?.length > 0 ? item.imageUrls : (item.images ?? []);
+    (m["categoryName"] as string | undefined) ?? String(categorySlug).replace(/[-_]/g, " ");
+  const images = item.imageUrls?.length > 0 ? item.imageUrls : (item.images ?? []);
   const sizes = sizesFromVariants(variants);
   const tags = tagsOf(item);
 
@@ -269,9 +240,7 @@ export function toApiProduct(
     categoryName,
     categorySlug,
     categoryId: item.masterProductId,
-    categories: [
-      { id: item.masterProductId, name: categoryName, slug: categorySlug },
-    ],
+    categories: [{ id: item.masterProductId, name: categoryName, slug: categorySlug }],
     price: item.fromPriceMinorUnits != null ? major(item.fromPriceMinorUnits) : 0,
     compareAtPrice: null,
     stock: item.totalAvailableStock ?? 0,
@@ -302,15 +271,12 @@ export function toApiCategories(items: ProductListItem[]): ApiCategory[] {
   const seen = new Map<string, string>();
   for (const item of items) {
     const m = meta(item);
-    const slug =
-      (m["categorySlug"] as string | undefined) ??
-      (m["category"] as string | undefined);
+    const slug = (m["categorySlug"] as string | undefined) ?? (m["category"] as string | undefined);
     if (!slug) continue;
     if (!seen.has(slug)) {
       seen.set(
         slug,
-        (m["categoryName"] as string | undefined) ??
-          String(slug).replace(/[-_]/g, " "),
+        (m["categoryName"] as string | undefined) ?? String(slug).replace(/[-_]/g, " "),
       );
     }
   }
@@ -421,8 +387,7 @@ export function toApiOrder(doc: OrgDoc): ApiOrder {
     shippingFeeSource: null,
     shippingZoneName: null,
     chargeableWeightGrams: null,
-    shippingStatus:
-      Number(record["deliveryFee"] ?? 0) > 0 ? "CALCULATED" : "NOT_CALCULATED",
+    shippingStatus: Number(record["deliveryFee"] ?? 0) > 0 ? "CALCULATED" : "NOT_CALCULATED",
     shippingQuote: null,
     shippingAdjustments: [],
     productionStage:
@@ -439,14 +404,22 @@ export function toApiOrder(doc: OrgDoc): ApiOrder {
   };
 }
 
-export function toOrderReference(
-  payment: Record<string, unknown>,
-): OrderReferenceStatus {
-  const rawStatus = String(payment["status"] ?? payment["paymentStatus"] ?? "");
+export function toOrderReference(payment: Record<string, unknown>): OrderReferenceStatus {
+  // The v2 payment status response shape is:
+  //   { reference, status: "succeeded"|"failed"|"pending",
+  //     amountMinorUnits, currency, paidAt?, paymentStatus }
+  // Map gateway verify status → order status.
+  // Also accept paymentStatus (the persisted Payment.status) as a secondary
+  // signal for cases where the gateway verify call hasn't caught up yet.
+  const gatewayStatus = String(payment["status"] ?? "");
+  const persistedStatus = String(payment["paymentStatus"] ?? "");
+
   let status: OrderReferenceStatus["status"];
-  switch (rawStatus) {
+  // Prefer the persisted payment status when it's terminal, since the
+  // gateway verify may still return "pending" briefly after a webhook fires.
+  const resolvedStatus = persistedStatus || gatewayStatus;
+  switch (resolvedStatus) {
     case "succeeded":
-    case "success":
     case "paid":
       status = "paid";
       break;
@@ -468,8 +441,12 @@ export function toOrderReference(
       status = "pending_payment";
   }
   return {
+    // The payment status endpoint doesn't return orderId/orderNumber;
+    // use the reference as a fallback identifier so the confirm page can
+    // render a tracking link. The order-reference fallback path in
+    // useOrderByReference will fill in real _id/orderNumber values.
     _id: String(payment["orderId"] ?? payment["_id"] ?? ""),
-    orderNumber: String(payment["reference"] ?? payment["orderNumber"] ?? ""),
+    orderNumber: String(payment["orderNumber"] ?? payment["reference"] ?? ""),
     status,
     customerEmail: (payment["email"] as string | null) ?? null,
     customerName: null,
@@ -513,9 +490,7 @@ export function toApiCustomOrder(doc: OrgDoc): ApiCustomOrder {
   const record = doc as Record<string, unknown>;
   return {
     _id: String(record["_id"] ?? record["id"] ?? ""),
-    referenceNumber: String(
-      record["referenceNumber"] ?? record["_id"] ?? "",
-    ).slice(-8),
+    referenceNumber: String(record["referenceNumber"] ?? record["_id"] ?? "").slice(-8),
     customerId: (record["customerId"] as string | null) ?? null,
     customerEmail: (record["guestEmail"] as string | null) ?? "",
     customerName: "",
@@ -526,8 +501,7 @@ export function toApiCustomOrder(doc: OrgDoc): ApiCustomOrder {
     referenceImages: (record["referenceImageUrls"] as string[]) ?? [],
     measurement: null,
     status: mapCustomStatus(record["status"]),
-    quotedPrice:
-      record["quotedPrice"] != null ? major(record["quotedPrice"]) : null,
+    quotedPrice: record["quotedPrice"] != null ? major(record["quotedPrice"]) : null,
     estimatedReadyDate: (record["estimatedReadyDate"] as string | null) ?? null,
     adminQuoteNote: (record["notes"] as string | null) ?? null,
     paymentProvider: null,
@@ -541,9 +515,7 @@ export function toApiCustomOrder(doc: OrgDoc): ApiCustomOrder {
 
 // ── Measurement profile adapter ─────────────────────────────────────────────
 
-export function toApiMeasurementProfile(
-  doc: MeasurementProfileDoc,
-): ApiMeasurementProfile {
+export function toApiMeasurementProfile(doc: MeasurementProfileDoc): ApiMeasurementProfile {
   const record = doc as Record<string, unknown>;
   const fields = (record["fields"] as MeasurementField[] | undefined) ?? [];
   const legacyFields: MeasurementField[] = fields.length
@@ -552,13 +524,13 @@ export function toApiMeasurementProfile(
         label: String(f.label ?? f.key ?? ""),
         value: Number(f.value ?? 0),
       }))
-    : Object.entries(
-        (record["measurements"] as Record<string, number> | undefined) ?? {},
-      ).map(([key, value]) => ({
-        key,
-        label: key.replace(/_/g, " "),
-        value: Number(value),
-      }));
+    : Object.entries((record["measurements"] as Record<string, number> | undefined) ?? {}).map(
+        ([key, value]) => ({
+          key,
+          label: key.replace(/_/g, " "),
+          value: Number(value),
+        }),
+      );
   return {
     _id: String(record["_id"] ?? record["id"] ?? ""),
     userId: String(record["customerId"] ?? ""),

@@ -2179,7 +2179,7 @@ export const adminOrdersV2 = {
 
 export const adminLookbookV2 = {
   adminList() {
-    return request<unknown>("GET", "/lookbooks/admin/list", undefined, {
+    return request<unknown>("GET", "/lookbooks", undefined, {
       context: "admin",
     }).then((x) => asArray<OrgDoc>(x));
   },

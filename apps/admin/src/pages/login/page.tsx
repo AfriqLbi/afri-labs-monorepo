@@ -1,9 +1,9 @@
 ﻿import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { Eye, EyeOff, ArrowLeft, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ArrowLeft, ShieldCheck, KeyRound } from "lucide-react";
 import { useAdminAuth } from "@labi/shared/hooks/use-auth.ts";
-import { ApiError } from "@labi/shared/lib/api.ts";
+import { ApiError } from "@labi/shared/lib/api-v2.ts";
 import { toast } from "sonner";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 
@@ -19,6 +19,10 @@ export default function AdminLoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // TOTP second-step state
+  const [totpRequired, setTotpRequired] = useState(false);
+  const [totpCode, setTotpCode] = useState("");
+
   // Already signed in — redirect
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
@@ -33,14 +37,22 @@ export default function AdminLoginPage() {
     setError(null);
     setLoading(true);
     try {
-      await login(email, password);
+      await login(email, password, totpRequired ? totpCode : undefined);
       toast.success("Welcome back");
       navigate(redirect, { replace: true });
     } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : "Sign-in failed. Please try again.";
+      if (
+        err instanceof ApiError &&
+        err.status === 401 &&
+        (err.code === "TOTP_REQUIRED" || String(err.message).toLowerCase().includes("totp"))
+      ) {
+        // Backend requires a TOTP code — show the second step
+        setTotpRequired(true);
+        setTotpCode("");
+        setLoading(false);
+        return;
+      }
+      const msg = err instanceof ApiError ? err.message : "Sign-in failed. Please try again.";
       setError(msg);
       toast.error(msg);
     } finally {
@@ -119,8 +131,7 @@ export default function AdminLoginPage() {
             className="text-sm text-muted-foreground mb-10 font-light"
             style={{ fontFamily: "'Cormorant Garamond', serif" }}
           >
-            Use your LABI staff credentials. Customer accounts are not accepted
-            here.
+            Use your LABI staff credentials. Customer accounts are not accepted here.
           </p>
 
           {error && (
@@ -130,56 +141,109 @@ export default function AdminLoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label
-                className="block text-[10px] tracking-[0.2em] uppercase text-muted-foreground mb-2"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                Staff Email
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@labi.ng"
-                className="checkout-input"
-                autoComplete="email"
-                autoFocus
-              />
-            </div>
+            {!totpRequired ? (
+              <>
+                <div>
+                  <label
+                    className="block text-[10px] tracking-[0.2em] uppercase text-muted-foreground mb-2"
+                    style={{ fontFamily: "'Montserrat', sans-serif" }}
+                  >
+                    Staff Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="admin@labi.ng"
+                    className="checkout-input"
+                    autoComplete="email"
+                    autoFocus
+                  />
+                </div>
 
-            <div>
-              <label
-                className="block text-[10px] tracking-[0.2em] uppercase text-muted-foreground mb-2"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                Password
-              </label>
-              <div className="relative">
+                <div>
+                  <label
+                    className="block text-[10px] tracking-[0.2em] uppercase text-muted-foreground mb-2"
+                    style={{ fontFamily: "'Montserrat', sans-serif" }}
+                  >
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPw ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Your password"
+                      className="checkout-input pr-11"
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPw(!showPw)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      aria-label={showPw ? "Hide password" : "Show password"}
+                    >
+                      {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div>
+                <div className="flex items-center gap-2 mb-4 text-primary">
+                  <KeyRound size={15} />
+                  <p
+                    className="text-xs tracking-[0.15em] uppercase font-semibold"
+                    style={{ fontFamily: "'Montserrat', sans-serif" }}
+                  >
+                    Two-factor authentication
+                  </p>
+                </div>
+                <p
+                  className="text-sm text-muted-foreground mb-4 font-light"
+                  style={{ fontFamily: "'Cormorant Garamond', serif" }}
+                >
+                  Enter the 6-digit code from your authenticator app.
+                </p>
+                <label
+                  className="block text-[10px] tracking-[0.2em] uppercase text-muted-foreground mb-2"
+                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                >
+                  Authenticator code
+                </label>
                 <input
-                  type={showPw ? "text" : "password"}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
                   required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Your password"
-                  className="checkout-input pr-11"
-                  autoComplete="current-password"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="000000"
+                  className="checkout-input tracking-[0.4em] text-center text-lg"
+                  autoComplete="one-time-code"
+                  autoFocus
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPw(!showPw)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                  aria-label={showPw ? "Hide password" : "Show password"}
+                  onClick={() => {
+                    setTotpRequired(false);
+                    setTotpCode("");
+                    setError(null);
+                  }}
+                  className="mt-3 text-[10px] tracking-[0.15em] uppercase text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                  style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
-                  {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
+                  ← Back to sign in
                 </button>
               </div>
-            </div>
+            )}
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (totpRequired && totpCode.length !== 6)}
               className="w-full bg-primary text-primary-foreground py-4 text-xs tracking-[0.2em] uppercase font-semibold hover:bg-primary/90 transition-colors disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
               style={{ fontFamily: "'Montserrat', sans-serif" }}
             >
@@ -187,6 +251,8 @@ export default function AdminLoginPage() {
                 <>
                   <Spinner className="size-4" /> Signing in…
                 </>
+              ) : totpRequired ? (
+                "Verify Code"
               ) : (
                 "Sign In to Admin"
               )}
@@ -198,10 +264,7 @@ export default function AdminLoginPage() {
             style={{ fontFamily: "'Montserrat', sans-serif" }}
           >
             Not a staff member?{" "}
-            <Link
-              to="/auth/signin"
-              className="text-primary hover:underline underline-offset-2"
-            >
+            <Link to="/auth/signin" className="text-primary hover:underline underline-offset-2">
               Go to customer sign-in
             </Link>
           </p>

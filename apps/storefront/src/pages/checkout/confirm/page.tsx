@@ -25,7 +25,10 @@ const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 
 export default function CheckoutConfirmPage() {
   const [searchParams] = useSearchParams();
-  const ref = searchParams.get("ref");
+  // Gateway redirect params: Paystack uses ?reference= and ?trxref=
+  // Our quote flow passes ?ref= (the order number)
+  const ref =
+    searchParams.get("reference") ?? searchParams.get("trxref") ?? searchParams.get("ref");
   const { data: order, isLoading, isError } = useOrderByReference(ref);
 
   // Fire GA4 purchase event once when payment is confirmed
@@ -67,10 +70,7 @@ function NotFoundBlock() {
       <div className="w-16 h-16 bg-muted flex items-center justify-center mx-auto mb-2">
         <AlertCircle size={24} className="text-muted-foreground" />
       </div>
-      <p
-        className="text-4xl font-light text-muted-foreground"
-        style={FONT_SERIF}
-      >
+      <p className="text-4xl font-light text-muted-foreground" style={FONT_SERIF}>
         Order not found
       </p>
       <Link
@@ -97,14 +97,11 @@ function ConfirmContent({ order }: { order: OrderReferenceStatus }) {
   const isPending = order.status === "pending_payment";
   const isFailed = order.status === "failed";
   const isClosed =
-    order.status === "cancelled" ||
-    order.status === "refunded" ||
-    order.status === "abandoned";
+    order.status === "cancelled" || order.status === "refunded" || order.status === "abandoned";
 
   let eyebrow = "Order Confirmed";
   let headline = firstName ? `Thank you, ${firstName}!` : "Order confirmed!";
-  let subtext =
-    "Your payment is confirmed. We're beginning production and will email you updates.";
+  let subtext = "Your payment is confirmed. We're beginning production and will email you updates.";
 
   if (isQuote) {
     eyebrow = "Quote Requested";
@@ -118,13 +115,11 @@ function ConfirmContent({ order }: { order: OrderReferenceStatus }) {
   } else if (isFailed) {
     eyebrow = "Payment Failed";
     headline = "Payment could not be completed";
-    subtext =
-      "Your payment didn't go through. You can try again using the payment link below.";
+    subtext = "Your payment didn't go through. You can try again using the payment link below.";
   } else if (isClosed) {
     eyebrow = "Order Closed";
     headline = "This order is no longer active";
-    subtext =
-      "If you believe this is an error, please contact us and we'll help.";
+    subtext = "If you believe this is an error, please contact us and we'll help.";
   }
 
   const showPayLink = (isPending || isFailed) && !!order.checkoutUrl;
@@ -159,16 +154,10 @@ function ConfirmContent({ order }: { order: OrderReferenceStatus }) {
         )}
       </div>
 
-      <p
-        className="text-xs tracking-[0.3em] uppercase text-primary mb-4"
-        style={FONT_SANS}
-      >
+      <p className="text-xs tracking-[0.3em] uppercase text-primary mb-4" style={FONT_SANS}>
         {eyebrow}
       </p>
-      <h1
-        className="text-5xl font-light text-foreground mb-6"
-        style={FONT_SERIF}
-      >
+      <h1 className="text-5xl font-light text-foreground mb-6" style={FONT_SERIF}>
         {headline}
       </h1>
       <p
@@ -178,19 +167,12 @@ function ConfirmContent({ order }: { order: OrderReferenceStatus }) {
         {subtext}
       </p>
       {order.customerEmail && (
-        <p
-          className="text-xs tracking-wide text-muted-foreground mb-3"
-          style={FONT_SANS}
-        >
+        <p className="text-xs tracking-wide text-muted-foreground mb-3" style={FONT_SANS}>
           Updates to <span className="text-primary">{order.customerEmail}</span>
         </p>
       )}
-      <p
-        className="text-xs tracking-wide text-muted-foreground mb-8"
-        style={FONT_SANS}
-      >
-        Order:{" "}
-        <span className="text-primary font-semibold">{order.orderNumber}</span>
+      <p className="text-xs tracking-wide text-muted-foreground mb-8" style={FONT_SANS}>
+        Order: <span className="text-primary font-semibold">{order.orderNumber}</span>
       </p>
 
       <div className="w-12 h-[1px] bg-primary mx-auto mb-8" />
