@@ -459,20 +459,24 @@ export function useAdminTopProducts() {
 // ── Admin: Products ───────────────────────────────────────────────────────────
 
 export function useAdminProducts(params?: Parameters<typeof adminCatalog.listProducts>[0]) {
+  const { storeId } = useStoreScope();
   return useQuery({
-    queryKey: ["admin-products", params],
+    queryKey: ["admin-products", storeId, params],
     queryFn: () => adminCatalog.listProducts(params),
     staleTime: 30_000,
+    enabled: Boolean(storeId),
     meta: { persist: false },
   });
 }
 
 export function useAdminLowStock() {
+  const { storeId } = useStoreScope();
   return useQuery({
-    queryKey: ["admin-low-stock"],
+    queryKey: ["admin-low-stock", storeId],
     queryFn: () =>
       import("../lib/api-v2.ts").then(({ adminAnalyticsV2 }) => adminAnalyticsV2.lowStock()),
     staleTime: 60_000,
+    enabled: Boolean(storeId),
     meta: { persist: false },
   });
 }
