@@ -1912,8 +1912,7 @@ export const adminCountries = {
       .catch(rethrowLegacy);
   },
   create(dto: Omit<ApiCountry, "_id" | "createdAt" | "updatedAt">) {
-    const payload = {
-      companyId: v2GetCompanyId() ?? "",
+    const payload: Record<string, unknown> = {
       name: dto.name,
       isoCode: dto.isoCode,
       currency: dto.currency,
@@ -1927,8 +1926,10 @@ export const adminCountries = {
       featureFlags: dto.featureFlags,
       status: dto.status,
     };
+    const companyId = v2GetCompanyId();
+    if (companyId) payload["companyId"] = companyId;
     return v2Organisation
-      .createCountry(payload as unknown as Record<string, unknown>)
+      .createCountry(payload)
       .then((doc) => withId<ApiCountry>(doc))
       .catch(rethrowLegacy);
   },
@@ -1968,16 +1969,17 @@ export const adminStores = {
       .catch(rethrowLegacy);
   },
   create(dto: Omit<ApiStore, "_id" | "createdAt" | "updatedAt">) {
-    const payload = {
-      companyId: v2GetCompanyId() ?? "",
+    const payload: Record<string, unknown> = {
       countryId: dto.countryId,
       name: dto.name,
-      type: "physical" as const,
+      type: "physical",
       address: typeof dto.address === "string" ? { line1: dto.address } : dto.address,
       status: dto.status,
     };
+    const companyId = v2GetCompanyId();
+    if (companyId) payload["companyId"] = companyId;
     return v2Organisation
-      .createStore(payload as unknown as Record<string, unknown>)
+      .createStore(payload)
       .then((doc) => withId<ApiStore>(doc))
       .catch(rethrowLegacy);
   },
