@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import {
   ChevronDown,
   Check,
@@ -17,6 +17,7 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { toast } from "sonner";
 import type { ApiCustomOrder } from "@labi/shared/lib/api.ts";
 import { useOrderProductionHistory } from "@labi/shared/hooks/use-api.ts";
@@ -192,12 +193,7 @@ export default function AdminCustomOrdersPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : isError ? (
         <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
           <AlertTriangle size={28} className="text-destructive" />

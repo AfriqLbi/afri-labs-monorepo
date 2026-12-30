@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin — Reports
  * Request async CSV report runs; poll until complete; download.
  */
@@ -13,6 +13,7 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiReportRun } from "@labi/shared/lib/api.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,

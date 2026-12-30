@@ -18,6 +18,7 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
+import { useStoreScope } from "@labi/shared/components/providers/scope.tsx";
 import {
   Table,
   TableHeader,
@@ -74,6 +75,7 @@ export default function AdminProductsPage() {
   const toggleTagMut = useAdminToggleTag();
 
   const products = data?.items ?? [];
+  const scope = useStoreScope();
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
@@ -136,6 +138,46 @@ export default function AdminProductsPage() {
             title="Products"
             action={
               <div className="flex items-center gap-3">
+                {/* Country / store browser — drives every store-scoped query */}
+                <div className="relative">
+                  <select
+                    aria-label="Country"
+                    value={scope.countryId ?? ""}
+                    onChange={(e) => scope.setCountryId(e.target.value)}
+                    className="checkout-input appearance-none pr-8 text-xs w-40"
+                  >
+                    <option value="">Select country…</option>
+                    {scope.countries.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                  />
+                </div>
+                <div className="relative">
+                  <select
+                    aria-label="Store"
+                    value={scope.storeId ?? ""}
+                    onChange={(e) => scope.setStoreId(e.target.value)}
+                    disabled={!scope.countryId}
+                    className="checkout-input appearance-none pr-8 text-xs w-44 disabled:opacity-50"
+                  >
+                    <option value="">Select store…</option>
+                    {(scope.country?.stores ?? []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                  />
+                </div>
                 {/* Search */}
                 <div className="relative">
                   <Search

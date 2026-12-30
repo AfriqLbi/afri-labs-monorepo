@@ -12,7 +12,9 @@ import {
   useAdminAssignUserRole,
   useAdminCreateUser,
 } from "@labi/shared/hooks/use-api-v2.ts";
+import { useAdminCountries, useAdminStores } from "@labi/shared/hooks/use-api.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -108,6 +110,9 @@ export default function AdminUsersPage() {
   // Assign role panel
   const [assignTarget, setAssignTarget] = useState<UserDoc | null>(null);
   const assignRole = useAdminAssignUserRole();
+  const { data: countries } = useAdminCountries();
+  const [scopeCountryId, setScopeCountryId] = useState("");
+  const { data: scopeStores } = useAdminStores(scopeCountryId || undefined);
   const [assignForm, setAssignForm] = useState<{
     role: StaffRole;
     scopeType: "company" | "country" | "store";
@@ -187,12 +192,7 @@ export default function AdminUsersPage() {
       />
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading users…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : isError ? (
         <div className="flex items-center gap-3 py-12 text-destructive">
           <AlertTriangle className="size-5" />
@@ -502,25 +502,98 @@ export default function AdminUsersPage() {
                       />
                     </div>
                   </div>
-                  {assignForm.scopeType !== "company" && (
+                  {assignForm.scopeType === "country" && (
                     <div>
                       <label
                         className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
                         style={FONT_SANS}
                       >
-                        {assignForm.scopeType === "country" ? "Country ID" : "Store ID"}
+                        Country
                       </label>
-                      <input
-                        required
-                        value={assignForm.scopeId}
-                        onChange={(e) => setAssignForm((p) => ({ ...p, scopeId: e.target.value }))}
-                        placeholder="Paste the ID from Organisation settings…"
-                        className="checkout-input w-full text-sm"
-                      />
-                      <p className="text-[10px] text-muted-foreground mt-1" style={FONT_SANS}>
-                        Find the ID in Organisation →{" "}
-                        {assignForm.scopeType === "country" ? "Countries" : "Stores"}
-                      </p>
+                      <div className="relative">
+                        <select
+                          required
+                          value={assignForm.scopeId}
+                          onChange={(e) =>
+                            setAssignForm((p) => ({ ...p, scopeId: e.target.value }))
+                          }
+                          className="checkout-input w-full text-sm appearance-none pr-8"
+                        >
+                          <option value="">Select country…</option>
+                          {(countries ?? []).map((c) => (
+                            <option key={c._id} value={c._id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          size={12}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {assignForm.scopeType === "store" && (
+                    <div className="space-y-4">
+                      <div>
+                        <label
+                          className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                          style={FONT_SANS}
+                        >
+                          Country
+                        </label>
+                        <div className="relative">
+                          <select
+                            value={scopeCountryId}
+                            onChange={(e) => {
+                              setScopeCountryId(e.target.value);
+                              setAssignForm((p) => ({ ...p, scopeId: "" }));
+                            }}
+                            className="checkout-input w-full text-sm appearance-none pr-8"
+                          >
+                            <option value="">Select country…</option>
+                            {(countries ?? []).map((c) => (
+                              <option key={c._id} value={c._id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            size={12}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label
+                          className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                          style={FONT_SANS}
+                        >
+                          Store
+                        </label>
+                        <div className="relative">
+                          <select
+                            required
+                            value={assignForm.scopeId}
+                            onChange={(e) =>
+                              setAssignForm((p) => ({ ...p, scopeId: e.target.value }))
+                            }
+                            disabled={!scopeCountryId}
+                            className="checkout-input w-full text-sm appearance-none pr-8 disabled:opacity-50"
+                          >
+                            <option value="">Select store…</option>
+                            {(scopeStores ?? []).map((s) => (
+                              <option key={s._id} value={s._id}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            size={12}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                          />
+                        </div>
+                      </div>
                     </div>
                   )}
                   <div className="flex gap-3 pt-2">

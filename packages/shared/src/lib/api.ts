@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Labi API Client
  *
  * Auth strategy: httpOnly cookies on .labiafrica.com
@@ -1159,9 +1159,8 @@ export const adminCatalog = {
   async listProducts(params?: { q?: string; status?: string; page?: number; limit?: number }) {
     void params;
     const storeId = storeIdOrThrow();
-    const items = await v2Catalogue.listProducts(storeId, {
+    const items = await v2Catalogue.listAllProducts(storeId, {
       q: params?.q,
-      limit: 200,
     });
     const mapped = items.map((item) => toApiProduct(item, []));
     const filtered =
@@ -1245,7 +1244,7 @@ export const adminCatalog = {
   },
   async lowStock() {
     const storeId = storeIdOrThrow();
-    const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+    const items = await v2Catalogue.listAllProducts(storeId);
     return items
       .filter((item) => item.totalAvailableStock <= 3)
       .map((item) => toApiProduct(item, []));
@@ -1253,9 +1252,7 @@ export const adminCatalog = {
   async listCategories() {
     const { toApiCategories } = await import("./api-adapters.ts");
     const storeId = storeIdOrThrow();
-    return toApiCategories(
-      await v2Catalogue.listProducts(storeId, { limit: 200 }),
-    ) as ApiCategory[];
+    return toApiCategories(await v2Catalogue.listAllProducts(storeId)) as ApiCategory[];
   },
   async createCategory(dto: unknown) {
     void dto;
@@ -1427,9 +1424,8 @@ export const adminAnalytics = {
       0,
     );
     const lowStock = storeId
-      ? (await v2Catalogue.listProducts(storeId, { limit: 200 })).filter(
-          (item) => item.totalAvailableStock <= 3,
-        ).length
+      ? (await v2Catalogue.listAllProducts(storeId)).filter((item) => item.totalAvailableStock <= 3)
+          .length
       : 0;
     return {
       totalRevenue: revenueMinor / 100,
@@ -1457,7 +1453,7 @@ export const adminAnalytics = {
   async categoryMix() {
     const storeId = scopeIds().storeId;
     if (!storeId) return [];
-    const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+    const items = await v2Catalogue.listAllProducts(storeId);
     const counts = new Map<string, number>();
     for (const item of items) {
       const meta = (item as unknown as Record<string, unknown>)["metadata"] as
@@ -1474,7 +1470,7 @@ export const adminAnalytics = {
   async topProducts() {
     const storeId = scopeIds().storeId;
     if (!storeId) return [];
-    const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+    const items = await v2Catalogue.listAllProducts(storeId);
     return items.slice(0, 8).map((item) => ({
       productId: item._id,
       title: item.name,
@@ -1485,7 +1481,7 @@ export const adminAnalytics = {
   async lowStock() {
     const storeId = scopeIds().storeId;
     if (!storeId) return [];
-    return (await v2Catalogue.listProducts(storeId, { limit: 200 }))
+    return (await v2Catalogue.listAllProducts(storeId))
       .filter((item) => item.totalAvailableStock <= 3)
       .map((item) => ({
         _id: item._id,

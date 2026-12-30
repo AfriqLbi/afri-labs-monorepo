@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin — Transfers
  * Create and manage inter-store stock transfers.
  */
@@ -20,6 +20,7 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiTransfer } from "@labi/shared/lib/api.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -241,12 +242,7 @@ export default function AdminTransfersPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : isError ? (
         <div className="flex items-center gap-3 py-12 text-destructive">
           <AlertTriangle className="size-5" />

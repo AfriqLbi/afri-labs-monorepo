@@ -6,9 +6,11 @@ import { Plus, ChevronDown, Check, X, AlertTriangle, Receipt } from "lucide-reac
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { useAdminExpenses } from "@labi/shared/hooks/use-api-v2.ts";
+import { useAdminCountries, useAdminStores } from "@labi/shared/hooks/use-api.ts";
 import { accounting as accountingApi } from "@labi/shared/lib/api-v2.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
@@ -54,6 +56,9 @@ export default function AdminExpensesPage() {
   const { data: expenses, isLoading, isError } = useAdminExpenses();
   const [panelOpen, setPanelOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [expenseCountryId, setExpenseCountryId] = useState("");
+  const { data: countries } = useAdminCountries();
+  const { data: stores } = useAdminStores(expenseCountryId || undefined);
   const [form, setForm] = useState({
     description: "",
     amountMinorUnits: "",
@@ -115,12 +120,7 @@ export default function AdminExpensesPage() {
       />
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : isError ? (
         <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
           <AlertTriangle size={28} className="text-destructive" />
@@ -269,6 +269,62 @@ export default function AdminExpensesPage() {
                       placeholder="500000"
                       className="checkout-input w-full text-sm"
                     />
+                  </div>
+                  <div>
+                    <label
+                      className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                      style={FONT_SANS}
+                    >
+                      Country
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={expenseCountryId}
+                        onChange={(e) => {
+                          setExpenseCountryId(e.target.value);
+                          setForm((p) => ({ ...p, storeId: "" }));
+                        }}
+                        className="checkout-input w-full text-sm appearance-none pr-8"
+                      >
+                        <option value="">Select country…</option>
+                        {(countries ?? []).map((c) => (
+                          <option key={c._id} value={c._id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        size={12}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                      style={FONT_SANS}
+                    >
+                      Store (optional)
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={form.storeId}
+                        onChange={(e) => setForm((p) => ({ ...p, storeId: e.target.value }))}
+                        disabled={!expenseCountryId}
+                        className="checkout-input w-full text-sm appearance-none pr-8 disabled:opacity-50"
+                      >
+                        <option value="">All stores in country</option>
+                        {(stores ?? []).map((s) => (
+                          <option key={s._id} value={s._id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        size={12}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                      />
+                    </div>
                   </div>
                   <div>
                     <label

@@ -9,6 +9,7 @@ import { useAdminSalesEvents } from "@labi/shared/hooks/use-api-v2.ts";
 import { salesEvents as salesEventsApi } from "@labi/shared/lib/api-v2.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import {
@@ -139,12 +140,7 @@ export default function AdminSalesEventsPage() {
       />
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : isError ? (
         <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
           <AlertTriangle size={28} className="text-destructive" />

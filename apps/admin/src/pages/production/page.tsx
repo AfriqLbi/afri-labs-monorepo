@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin Production Queue — catalog orders + custom orders at each stage.
  */
 import { useState } from "react";
@@ -16,6 +16,7 @@ import {
 } from "@labi/shared/lib/api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { toast } from "sonner";
 import {
   Table,
@@ -164,15 +165,7 @@ export default function AdminProductionPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span
-            className="text-sm"
-            style={{ fontFamily: "'Montserrat', sans-serif" }}
-          >
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : !hasAny ? (
         <div className="py-16 text-center">
           <div className="w-12 h-12 bg-muted border border-border flex items-center justify-center mx-auto mb-4 text-muted-foreground">

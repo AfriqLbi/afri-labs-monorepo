@@ -672,9 +672,35 @@ export const catalogue = {
       skip?: number;
     },
   ) {
-    return request<unknown>("GET", `/stores/${storeId}/products${qs(params)}`, undefined, {
+    // backend-v2 caps limit at 100 — clamp so oversized callers 400 no more.
+    const capped: typeof params = {
+      ...params,
+      limit: Math.min(params?.limit ?? 20, 100),
+    };
+    return request<unknown>("GET", `/stores/${storeId}/products${qs(capped)}`, undefined, {
       context: "none",
     }).then((x) => asArray<ProductListItem>(x));
+  },
+  /**
+   * Fetch the ENTIRE store catalogue by paging listProducts at the backend's
+   * 100-per-page ceiling. Use wherever a caller previously requested
+   * `limit: 200` to "get everything" — that now returns HTTP 400.
+   */
+  async listAllProducts(
+    storeId: string,
+    params?: { q?: string; category?: string },
+  ): Promise<ProductListItem[]> {
+    const out: ProductListItem[] = [];
+    for (let page = 0; page < 10; page++) {
+      const batch = await this.listProducts(storeId, {
+        ...params,
+        limit: 100,
+        skip: page * 100,
+      });
+      out.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return out;
   },
   getProductBySlug(storeId: string, slug: string) {
     return request<{ data: Record<string, unknown>; cache: string }>(

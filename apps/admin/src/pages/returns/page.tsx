@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin — Returns
  * List returns and manage their lifecycle (approve → receive → inspect → resolve).
  */
@@ -14,6 +14,7 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiReturn } from "@labi/shared/lib/api.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -156,12 +157,7 @@ export default function AdminReturnsPage() {
 
       {/* List */}
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading returns…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : isError ? (
         <div className="flex items-center gap-3 py-12 text-destructive">
           <AlertTriangle className="size-5" />

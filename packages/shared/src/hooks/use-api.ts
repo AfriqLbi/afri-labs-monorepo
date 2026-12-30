@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Thin wrappers over TanStack Query for each API resource.
  * Keeps page components clean — one import, one hook call.
  */
@@ -66,10 +66,9 @@ export function useProducts(params?: ProductListParams) {
     queryKey: ["products", storeId, params],
     queryFn: async (): Promise<Paginated<ApiProduct>> => {
       if (!storeId) return emptyPage<ApiProduct>();
-      const items = await v2Catalogue.listProducts(storeId, {
+      const items = await v2Catalogue.listAllProducts(storeId, {
         q: params?.q,
         category: params?.categorySlug,
-        limit: 200,
       });
 
       const minMinor = params?.min != null ? params.min * 100 : Number.NEGATIVE_INFINITY;
@@ -120,7 +119,7 @@ export function useProduct(slug: string) {
       if (!doc) {
         // The route may carry the store-product ObjectId when a product has no
         // slug — find it inside the store listing instead.
-        const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+        const items = await v2Catalogue.listAllProducts(storeId);
         item =
           items.find((p) => p._id === slug || p.slug === slug) ??
           items.find((p) => p.slug?.endsWith(slug)) ??
@@ -188,7 +187,7 @@ export function useCategories(type?: "category" | "section") {
     queryKey: ["categories", storeId],
     queryFn: async () => {
       if (!storeId) return [];
-      const items = await v2Catalogue.listProducts(storeId, { limit: 200 });
+      const items = await v2Catalogue.listAllProducts(storeId);
       return toApiCategories(items);
     },
     staleTime: 10 * 60_000,

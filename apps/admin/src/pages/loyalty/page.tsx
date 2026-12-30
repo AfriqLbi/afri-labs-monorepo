@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin â€” Loyalty
  * Manage earn rules, look up customer loyalty accounts, and manually credit/debit store credit.
  * Visible to: super_admin, country_manager, store_manager
@@ -23,6 +23,7 @@ import {
   TableCell,
 } from "@labi/shared/components/ui/table.tsx";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
@@ -91,12 +92,7 @@ function EarnRulesTab() {
       )}
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-8 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : list.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
           <Star size={28} />
@@ -294,12 +290,7 @@ function CustomerLookupTab() {
       </div>
 
       {isLoading && (
-        <div className="flex items-center gap-3 py-8 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loadingâ€¦
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       )}
 
       {acc && (
