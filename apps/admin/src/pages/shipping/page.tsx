@@ -22,7 +22,8 @@ import {
   X,
   Truck,
   Search,
-  AlertTriangle } from "lucide-react";
+  AlertTriangle,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   useAdminShippingZones,
@@ -39,7 +40,6 @@ import {
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { formatPrice } from "@labi/shared/lib/products.ts";
-import type {
 import {
   Table,
   TableHeader,
@@ -48,10 +48,7 @@ import {
   TableHead,
   TableCell,
 } from "@labi/shared/components/ui/table.tsx";
-  ApiShippingZone,
-  ApiOrder,
-  ApiShippingSettings,
-} from "@labi/shared/lib/api.ts";
+import type { ApiShippingZone, ApiOrder, ApiShippingSettings } from "@labi/shared/lib/api.ts";
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
 
@@ -102,11 +99,7 @@ export default function AdminShippingPage() {
             }`}
             style={{ fontFamily: "'Montserrat', sans-serif" }}
           >
-            {t === "zones"
-              ? "Zones & Rates"
-              : t === "quotes"
-                ? "Quotes Queue"
-                : "Settings"}
+            {t === "zones" ? "Zones & Rates" : t === "quotes" ? "Quotes Queue" : "Settings"}
           </button>
         ))}
       </div>
@@ -143,9 +136,7 @@ function ZonesTab() {
   const updateMut = useAdminUpdateShippingZone();
   const deleteMut = useAdminDeleteShippingZone();
 
-  const [editing, setEditing] = useState<
-    (ApiShippingZone & { _isNew?: boolean }) | null
-  >(null);
+  const [editing, setEditing] = useState<(ApiShippingZone & { _isNew?: boolean }) | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const handleSave = async () => {
@@ -172,8 +163,7 @@ function ZonesTab() {
   };
 
   const handleDelete = async (z: ApiShippingZone) => {
-    if (!window.confirm(`Delete zone "${z.name}"? This cannot be undone.`))
-      return;
+    if (!window.confirm(`Delete zone "${z.name}"? This cannot be undone.`)) return;
     try {
       await deleteMut.mutateAsync(z._id);
       toast.success("Zone deleted");
@@ -183,12 +173,15 @@ function ZonesTab() {
   };
 
   if (isLoading) return <AdminTableSkeleton />;
-  if (zonesError) return (
-    <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
-      <AlertTriangle size={28} className="text-destructive" />
-      <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>Could not load shipping zones.</p>
-    </div>
-  );
+  if (zonesError)
+    return (
+      <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+        <AlertTriangle size={28} className="text-destructive" />
+        <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+          Could not load shipping zones.
+        </p>
+      </div>
+    );
 
   return (
     <div className="space-y-4">
@@ -228,15 +221,9 @@ function ZonesTab() {
       {list.map((z) => {
         const isOpen = expanded === z._id;
         const hasRates =
-          z.rates.length > 0 ||
-          z.flatFeeNgn != null ||
-          z.freeOverNgn != null ||
-          z.estimateRange;
+          z.rates.length > 0 || z.flatFeeNgn != null || z.freeOverNgn != null || z.estimateRange;
         return (
-          <div
-            key={z._id}
-            className={`border bg-card ${!z.isActive ? "opacity-60" : ""}`}
-          >
+          <div key={z._id} className={`border bg-card ${!z.isActive ? "opacity-60" : ""}`}>
             {/* Header */}
             <div className="flex items-center gap-3 px-5 py-4">
               <button
@@ -248,10 +235,7 @@ function ZonesTab() {
                 {isOpen ? (
                   <ChevronUp size={14} />
                 ) : (
-                  <ChevronDown
-                    size={14}
-                    className={!hasRates ? "opacity-30" : ""}
-                  />
+                  <ChevronDown size={14} className={!hasRates ? "opacity-30" : ""} />
                 )}
               </button>
 
@@ -282,9 +266,7 @@ function ZonesTab() {
                   className="text-[10px] text-muted-foreground mt-0.5"
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
-                  {z.countries.length
-                    ? z.countries.join(", ")
-                    : "All countries"}
+                  {z.countries.length ? z.countries.join(", ") : "All countries"}
                   {z.states.length > 0 ? ` (${z.states.join(", ")})` : ""}
                   {" · "}Priority {z.priority}
                   {z.etaMinDays != null && z.etaMaxDays != null
@@ -336,8 +318,7 @@ function ZonesTab() {
                           style={{ fontFamily: "'Montserrat', sans-serif" }}
                         >
                           <span className="text-muted-foreground w-36">
-                            {r.minGrams.toLocaleString()}g –{" "}
-                            {r.maxGrams.toLocaleString()}g
+                            {r.minGrams.toLocaleString()}g – {r.maxGrams.toLocaleString()}g
                           </span>
                           <span className="text-primary font-semibold">
                             {formatPrice(r.feeNgn / 100)}
@@ -430,9 +411,7 @@ function ZonesTab() {
       {editing && (
         <ZoneEditor
           zone={editing as ApiShippingZone & { _isNew?: boolean }}
-          onChange={(z) =>
-            setEditing(z as ApiShippingZone & { _isNew?: boolean })
-          }
+          onChange={(z) => setEditing(z as ApiShippingZone & { _isNew?: boolean })}
           onSave={handleSave}
           onCancel={() => setEditing(null)}
           saving={createMut.isPending || updateMut.isPending}
@@ -462,9 +441,7 @@ function ZoneEditor({
 
   // ── Local draft strings for comma-separated fields ───────────────────────
   // states: keep as raw draft text, parsed on blur
-  const [statesDraft, setStatesDraft] = React.useState(
-    (zone.states ?? []).join(", "),
-  );
+  const [statesDraft, setStatesDraft] = React.useState((zone.states ?? []).join(", "));
 
   // Keep drafts in sync when the parent zone changes (e.g. edit opens)
   const prevZoneId = React.useRef(zone._id ?? "__new__");
@@ -487,16 +464,9 @@ function ZoneEditor({
 
   // ── Rate band helpers ────────────────────────────────────────────────────
   const addBand = () =>
-    set("rates", [
-      ...(zone.rates ?? []),
-      { minGrams: 0, maxGrams: 1000, feeNgn: 0 },
-    ]);
+    set("rates", [...(zone.rates ?? []), { minGrams: 0, maxGrams: 1000, feeNgn: 0 }]);
 
-  const updateBand = (
-    i: number,
-    k: "minGrams" | "maxGrams" | "feeNgn",
-    v: number,
-  ) =>
+  const updateBand = (i: number, k: "minGrams" | "maxGrams" | "feeNgn", v: number) =>
     set(
       "rates",
       (zone.rates ?? []).map((r, idx) => (idx === i ? { ...r, [k]: v } : r)),
@@ -549,10 +519,7 @@ function ZoneEditor({
           </EF>
 
           {/* Countries — searchable multi-select dropdown */}
-          <EF
-            label="Countries"
-            hint="select all that apply — leave empty for fallback zone"
-          >
+          <EF label="Countries" hint="select all that apply — leave empty for fallback zone">
             <CountryMultiSelect
               selected={zone.countries ?? []}
               onChange={(codes) => set("countries", codes)}
@@ -560,10 +527,7 @@ function ZoneEditor({
           </EF>
 
           {/* States — free-text, parsed on blur */}
-          <EF
-            label="States (comma-separated, optional)"
-            hint="leave blank = whole country"
-          >
+          <EF label="States (comma-separated, optional)" hint="leave blank = whole country">
             <input
               value={statesDraft}
               onChange={(e) => setStatesDraft(e.target.value)}
@@ -597,10 +561,7 @@ function ZoneEditor({
             { field: "isFallback" as const, label: "Fallback zone" },
             { field: "pickupAvailable" as const, label: "Pickup available" },
           ].map(({ field, label }) => (
-            <label
-              key={field}
-              className="flex items-center gap-2 cursor-pointer"
-            >
+            <label key={field} className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={!!zone[field]}
@@ -620,10 +581,7 @@ function ZoneEditor({
 
       {/* ── Rate card (fixed mode only) ── */}
       {zone.mode === "fixed" && (
-        <Section
-          title="Rate Card"
-          hint="Weight bands in NGN kobo — maxGrams is exclusive"
-        >
+        <Section title="Rate Card" hint="Weight bands in NGN kobo — maxGrams is exclusive">
           {(zone.rates ?? []).length === 0 && (
             <p
               className="text-xs text-muted-foreground italic"
@@ -634,18 +592,13 @@ function ZoneEditor({
           )}
 
           {(zone.rates ?? []).map((r, i) => (
-            <div
-              key={i}
-              className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end"
-            >
+            <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
               <EF label="Min (g, inclusive)">
                 <input
                   type="number"
                   min={0}
                   value={r.minGrams}
-                  onChange={(e) =>
-                    updateBand(i, "minGrams", parseInt(e.target.value) || 0)
-                  }
+                  onChange={(e) => updateBand(i, "minGrams", parseInt(e.target.value) || 0)}
                   className="checkout-input text-xs"
                 />
               </EF>
@@ -654,9 +607,7 @@ function ZoneEditor({
                   type="number"
                   min={1}
                   value={r.maxGrams}
-                  onChange={(e) =>
-                    updateBand(i, "maxGrams", parseInt(e.target.value) || 1)
-                  }
+                  onChange={(e) => updateBand(i, "maxGrams", parseInt(e.target.value) || 1)}
                   className="checkout-input text-xs"
                 />
               </EF>
@@ -665,9 +616,7 @@ function ZoneEditor({
                   type="number"
                   min={0}
                   value={r.feeNgn}
-                  onChange={(e) =>
-                    updateBand(i, "feeNgn", parseInt(e.target.value) || 0)
-                  }
+                  onChange={(e) => updateBand(i, "feeNgn", parseInt(e.target.value) || 0)}
                   className="checkout-input text-xs"
                 />
               </EF>
@@ -695,12 +644,7 @@ function ZoneEditor({
                 min={0}
                 value={zone.flatFeeNgn ?? ""}
                 onChange={(e) =>
-                  set(
-                    "flatFeeNgn",
-                    e.target.value === ""
-                      ? undefined
-                      : parseInt(e.target.value),
-                  )
+                  set("flatFeeNgn", e.target.value === "" ? undefined : parseInt(e.target.value))
                 }
                 className="checkout-input"
                 placeholder="e.g. 600000"
@@ -714,21 +658,13 @@ function ZoneEditor({
                 </p>
               )}
             </EF>
-            <EF
-              label="Free-shipping threshold (kobo subtotal)"
-              hint="items subtotal only"
-            >
+            <EF label="Free-shipping threshold (kobo subtotal)" hint="items subtotal only">
               <input
                 type="number"
                 min={0}
                 value={zone.freeOverNgn ?? ""}
                 onChange={(e) =>
-                  set(
-                    "freeOverNgn",
-                    e.target.value === ""
-                      ? undefined
-                      : parseInt(e.target.value),
-                  )
+                  set("freeOverNgn", e.target.value === "" ? undefined : parseInt(e.target.value))
                 }
                 className="checkout-input"
                 placeholder="e.g. 10000000"
@@ -748,10 +684,7 @@ function ZoneEditor({
 
       {/* ── Estimate range (quote mode) ── */}
       {zone.mode === "quote" && (
-        <Section
-          title="Estimate Range"
-          hint="optional — shown to customers at checkout"
-        >
+        <Section title="Estimate Range" hint="optional — shown to customers at checkout">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Min — fix: when clearing, preserve the existing maxNgn */}
             <EF label="Min estimate (NGN kobo)">
@@ -760,10 +693,7 @@ function ZoneEditor({
                 min={0}
                 value={zone.estimateRange?.minNgn ?? ""}
                 onChange={(e) => {
-                  const v =
-                    e.target.value === ""
-                      ? undefined
-                      : parseInt(e.target.value);
+                  const v = e.target.value === "" ? undefined : parseInt(e.target.value);
                   const currentMax = zone.estimateRange?.maxNgn;
                   if (v == null && currentMax == null) {
                     set("estimateRange", undefined);
@@ -794,10 +724,7 @@ function ZoneEditor({
                 min={0}
                 value={zone.estimateRange?.maxNgn ?? ""}
                 onChange={(e) => {
-                  const v =
-                    e.target.value === ""
-                      ? undefined
-                      : parseInt(e.target.value);
+                  const v = e.target.value === "" ? undefined : parseInt(e.target.value);
                   const currentMin = zone.estimateRange?.minNgn;
                   if (v == null && currentMin == null) {
                     set("estimateRange", undefined);
@@ -833,10 +760,7 @@ function ZoneEditor({
               min={0}
               value={zone.etaMinDays ?? ""}
               onChange={(e) =>
-                set(
-                  "etaMinDays",
-                  e.target.value === "" ? undefined : parseInt(e.target.value),
-                )
+                set("etaMinDays", e.target.value === "" ? undefined : parseInt(e.target.value))
               }
               className="checkout-input"
             />
@@ -847,19 +771,13 @@ function ZoneEditor({
               min={0}
               value={zone.etaMaxDays ?? ""}
               onChange={(e) =>
-                set(
-                  "etaMaxDays",
-                  e.target.value === "" ? undefined : parseInt(e.target.value),
-                )
+                set("etaMaxDays", e.target.value === "" ? undefined : parseInt(e.target.value))
               }
               className="checkout-input"
             />
           </EF>
         </div>
-        <EF
-          label="Customer note"
-          hint="shown at checkout — e.g. duties disclaimer"
-        >
+        <EF label="Customer note" hint="shown at checkout — e.g. duties disclaimer">
           <input
             value={zone.customerNote ?? ""}
             onChange={(e) => set("customerNote", e.target.value || undefined)}
@@ -927,10 +845,7 @@ function QuotesTab() {
     Record<string, { amount: string; reason: string }>
   >({});
   const [adjustForm, setAdjustForm] = useState<
-    Record<
-      string,
-      { type: "refund" | "extra_charge"; amount: string; reason: string }
-    >
+    Record<string, { type: "refund" | "extra_charge"; amount: string; reason: string }>
   >({});
 
   if (isLoading) return <AdminTableSkeleton />;
@@ -1042,9 +957,7 @@ function QuotesTab() {
           reason: "",
         };
 
-        const ageHours = Math.floor(
-          (Date.now() - new Date(order.createdAt).getTime()) / 3600000,
-        );
+        const ageHours = Math.floor((Date.now() - new Date(order.createdAt).getTime()) / 3600000);
         const isOverdue = ageHours >= 24;
 
         return (
@@ -1084,14 +997,10 @@ function QuotesTab() {
                   className="text-[10px] text-muted-foreground mt-0.5"
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
-                  {order.customerName ?? "Guest"} ·{" "}
-                  {order.shippingAddress?.country ?? "—"}
-                  {order.shippingAddress?.state
-                    ? `, ${order.shippingAddress.state}`
-                    : ""}{" "}
-                  · {order.chargeCurrency}
-                  {order.displayCurrency &&
-                  order.displayCurrency !== order.chargeCurrency
+                  {order.customerName ?? "Guest"} · {order.shippingAddress?.country ?? "—"}
+                  {order.shippingAddress?.state ? `, ${order.shippingAddress.state}` : ""} ·{" "}
+                  {order.chargeCurrency}
+                  {order.displayCurrency && order.displayCurrency !== order.chargeCurrency
                     ? ` (browses in ${order.displayCurrency})`
                     : ""}
                 </p>
@@ -1133,8 +1042,7 @@ function QuotesTab() {
                       className="text-[10px] text-muted-foreground mt-1"
                       style={{ fontFamily: "'Montserrat', sans-serif" }}
                     >
-                      Chargeable weight:{" "}
-                      {order.chargeableWeightGrams?.toLocaleString()}g
+                      Chargeable weight: {order.chargeableWeightGrams?.toLocaleString()}g
                     </p>
                   )}
                 </Section>
@@ -1153,10 +1061,8 @@ function QuotesTab() {
                             {new Intl.NumberFormat("en-US", {
                               style: "currency",
                               currency: order.chargeCurrency ?? "NGN",
-                              minimumFractionDigits:
-                                order.chargeCurrency === "NGN" ? 0 : 2,
-                              maximumFractionDigits:
-                                order.chargeCurrency === "NGN" ? 0 : 2,
+                              minimumFractionDigits: order.chargeCurrency === "NGN" ? 0 : 2,
+                              maximumFractionDigits: order.chargeCurrency === "NGN" ? 0 : 2,
                             }).format((order.shippingQuote.amount ?? 0) / 100)}
                           </span>
                         </div>
@@ -1164,9 +1070,7 @@ function QuotesTab() {
                       {order.shippingQuote.carrier && (
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Carrier</span>
-                          <span className="text-foreground">
-                            {order.shippingQuote.carrier}
-                          </span>
+                          <span className="text-foreground">{order.shippingQuote.carrier}</span>
                         </div>
                       )}
                       {order.shippingQuote.validUntil && (
@@ -1174,15 +1078,12 @@ function QuotesTab() {
                           <span className="text-muted-foreground">Expires</span>
                           <span
                             className={
-                              new Date(order.shippingQuote.validUntil) <
-                              new Date()
+                              new Date(order.shippingQuote.validUntil) < new Date()
                                 ? "text-destructive"
                                 : "text-foreground"
                             }
                           >
-                            {new Date(
-                              order.shippingQuote.validUntil,
-                            ).toLocaleString("en-NG")}
+                            {new Date(order.shippingQuote.validUntil).toLocaleString("en-NG")}
                           </span>
                         </div>
                       )}
@@ -1201,21 +1102,16 @@ function QuotesTab() {
                       >
                         Quote in: {order.chargeCurrency}
                       </p>
-                      {order.displayCurrency &&
-                        order.displayCurrency !== order.chargeCurrency && (
-                          <p
-                            className="text-[10px] text-muted-foreground"
-                            style={{ fontFamily: "'Montserrat', sans-serif" }}
-                          >
-                            Customer browses in {order.displayCurrency} — charge
-                            currency is {order.chargeCurrency} (gateway
-                            limitation). Enter the amount in{" "}
-                            <strong className="text-foreground">
-                              {order.chargeCurrency}
-                            </strong>
-                            .
-                          </p>
-                        )}
+                      {order.displayCurrency && order.displayCurrency !== order.chargeCurrency && (
+                        <p
+                          className="text-[10px] text-muted-foreground"
+                          style={{ fontFamily: "'Montserrat', sans-serif" }}
+                        >
+                          Customer browses in {order.displayCurrency} — charge currency is{" "}
+                          {order.chargeCurrency} (gateway limitation). Enter the amount in{" "}
+                          <strong className="text-foreground">{order.chargeCurrency}</strong>.
+                        </p>
+                      )}
                     </div>{" "}
                     <div className="grid grid-cols-2 gap-3">
                       <EF
@@ -1238,9 +1134,7 @@ function QuotesTab() {
                             })
                           }
                           className="checkout-input"
-                          placeholder={
-                            qf.currency === "NGN" ? "e.g. 12000" : "e.g. 45"
-                          }
+                          placeholder={qf.currency === "NGN" ? "e.g. 12000" : "e.g. 45"}
                         />
                         {qf.amount && !isNaN(parseFloat(qf.amount)) && (
                           <p
@@ -1251,10 +1145,8 @@ function QuotesTab() {
                             {new Intl.NumberFormat("en-US", {
                               style: "currency",
                               currency: qf.currency.toUpperCase() || "NGN",
-                              minimumFractionDigits:
-                                qf.currency === "NGN" ? 0 : 2,
-                              maximumFractionDigits:
-                                qf.currency === "NGN" ? 0 : 2,
+                              minimumFractionDigits: qf.currency === "NGN" ? 0 : 2,
+                              maximumFractionDigits: qf.currency === "NGN" ? 0 : 2,
                             }).format(parseFloat(qf.amount))}
                           </p>
                         )}
@@ -1314,10 +1206,7 @@ function QuotesTab() {
                         />
                       </EF>
                     </div>
-                    <EF
-                      label="Note to customer (optional)"
-                      hint="shown in the payment email"
-                    >
+                    <EF label="Note to customer (optional)" hint="shown in the payment email">
                       <input
                         value={qf.note}
                         onChange={(e) =>
@@ -1332,9 +1221,7 @@ function QuotesTab() {
                     </EF>
                     <button
                       onClick={() => handleSubmitQuote(order._id)}
-                      disabled={
-                        submitMut.isPending || !qf.amount || !qf.currency
-                      }
+                      disabled={submitMut.isPending || !qf.amount || !qf.currency}
                       className="flex items-center gap-2 px-6 py-2.5 bg-primary text-primary-foreground text-[10px] tracking-[0.2em] uppercase hover:bg-primary/90 transition-colors disabled:opacity-60 cursor-pointer"
                       style={{ fontFamily: "'Montserrat', sans-serif" }}
                     >
@@ -1401,16 +1288,11 @@ function QuotesTab() {
                     </div>
                     <button
                       onClick={() => handleOverride(order._id)}
-                      disabled={
-                        overrideMut.isPending || !of_.amount || !of_.reason
-                      }
+                      disabled={overrideMut.isPending || !of_.amount || !of_.reason}
                       className="flex items-center gap-2 px-5 py-2 border border-primary text-primary text-[10px] tracking-[0.15em] uppercase hover:bg-primary/5 transition-colors disabled:opacity-60 cursor-pointer"
                       style={{ fontFamily: "'Montserrat', sans-serif" }}
                     >
-                      {overrideMut.isPending ? (
-                        <Spinner className="size-3" />
-                      ) : null}{" "}
-                      Apply Override
+                      {overrideMut.isPending ? <Spinner className="size-3" /> : null} Apply Override
                     </button>
                   </div>
                 </details>
@@ -1435,19 +1317,14 @@ function QuotesTab() {
                               ...adjustForm,
                               [order._id]: {
                                 ...af,
-                                type: e.target.value as
-                                  "refund" | "extra_charge",
+                                type: e.target.value as "refund" | "extra_charge",
                               },
                             })
                           }
                           className="checkout-input"
                         >
-                          <option value="refund">
-                            Refund (courier charged less)
-                          </option>
-                          <option value="extra_charge">
-                            Extra charge (courier charged more)
-                          </option>
+                          <option value="refund">Refund (courier charged less)</option>
+                          <option value="extra_charge">Extra charge (courier charged more)</option>
                         </select>
                       </EF>
                       <div className="grid grid-cols-2 gap-3">
@@ -1488,16 +1365,12 @@ function QuotesTab() {
                       </div>
                       <button
                         onClick={() => handleAdjust(order._id)}
-                        disabled={
-                          adjustMut.isPending || !af.amount || !af.reason
-                        }
+                        disabled={adjustMut.isPending || !af.amount || !af.reason}
                         className="flex items-center gap-2 px-5 py-2 border border-border text-muted-foreground text-[10px] tracking-[0.15em] uppercase hover:text-foreground transition-colors disabled:opacity-60 cursor-pointer"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
-                        {adjustMut.isPending ? (
-                          <Spinner className="size-3" />
-                        ) : null}{" "}
-                        Create Adjustment
+                        {adjustMut.isPending ? <Spinner className="size-3" /> : null} Create
+                        Adjustment
                       </button>
                     </div>
                   </details>
@@ -1555,8 +1428,7 @@ function SettingsTab() {
           className="text-[10px] text-muted-foreground mt-1"
           style={{ fontFamily: "'Montserrat', sans-serif" }}
         >
-          If no quote is submitted within this window, admins receive an overdue
-          alert.
+          If no quote is submitted within this window, admins receive an overdue alert.
         </p>
       </EF>
 
@@ -1572,8 +1444,7 @@ function SettingsTab() {
           className="text-[10px] text-muted-foreground mt-1"
           style={{ fontFamily: "'Montserrat', sans-serif" }}
         >
-          Can be overridden per quote. Customer loses the quote if they don't
-          pay in time.
+          Can be overridden per quote. Customer loses the quote if they don't pay in time.
         </p>
       </EF>
 
@@ -1597,17 +1468,15 @@ function SettingsTab() {
           type="number"
           min={0}
           value={current.quoteAmountCapNgn ?? 50000000}
-          onChange={(e) =>
-            set("quoteAmountCapNgn", parseInt(e.target.value) || 50000000)
-          }
+          onChange={(e) => set("quoteAmountCapNgn", parseInt(e.target.value) || 50000000)}
           className="checkout-input"
         />
         <p
           className="text-[10px] text-muted-foreground mt-1"
           style={{ fontFamily: "'Montserrat', sans-serif" }}
         >
-          = {formatPrice((current.quoteAmountCapNgn ?? 50000000) / 100)} —
-          quotes above this are flagged to prevent typos (e.g. an extra zero).
+          = {formatPrice((current.quoteAmountCapNgn ?? 50000000) / 100)} — quotes above this are
+          flagged to prevent typos (e.g. an extra zero).
         </p>
       </EF>
 
@@ -1726,10 +1595,7 @@ function CountryMultiSelect({
   // Close on outside click
   React.useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
@@ -1820,9 +1686,7 @@ function CountryMultiSelect({
                   type="button"
                   onClick={() => toggle(c.code)}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? "bg-primary/10 text-primary"
-                      : "text-foreground hover:bg-muted/60"
+                    isSelected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted/60"
                   }`}
                 >
                   <div
@@ -1831,12 +1695,7 @@ function CountryMultiSelect({
                     }`}
                   >
                     {isSelected && (
-                      <svg
-                        width="10"
-                        height="10"
-                        viewBox="0 0 10 10"
-                        fill="none"
-                      >
+                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                         <path
                           d="M1.5 5L4 7.5L8.5 2.5"
                           stroke="currentColor"

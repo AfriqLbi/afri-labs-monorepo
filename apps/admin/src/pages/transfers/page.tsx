@@ -298,49 +298,7 @@ export default function AdminTransfersPage() {
             </TableBody>
           </Table>
         </div>
-      ) : !transfers?.length ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>
-          No transfers found.
-        </p>
-      ) : (
-        <div className="bg-card border border-border rounded overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead style={FONT_SANS}>Reference</TableHead>
-                <TableHead style={FONT_SANS}>Route</TableHead>
-                <TableHead style={FONT_SANS}>Items</TableHead>
-                <TableHead style={FONT_SANS}>Status</TableHead>
-                <TableHead style={FONT_SANS}>Date</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {transfers.map((t) => (
-                <TableRow key={t._id}>
-                  <TableCell className="font-mono text-xs" style={FONT_SANS}>{t._id.slice(-8).toUpperCase()}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>
-                    <span className="inline-flex items-center gap-1">
-                      <ArrowRightLeft size={10} />
-                      {t.fromStoreName ?? t.fromStoreId.slice(-6)} → {t.toStoreName ?? t.toStoreId.slice(-6)}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>{t.items.length}</TableCell>
-                  <TableCell><span className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[t.status] ?? ""}`} style={FONT_SANS}>{t.status}</span></TableCell>
-                  <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>{fmtDate(t.createdAt)}</TableCell>
-                  <TableCell>
-                    <div className="flex gap-2 flex-wrap">
-                      {t.status === "requested" && (<><button onClick={() => handleAction("approve", t._id)} disabled={isMutating} className="text-xs border border-emerald-500/40 text-emerald-400 px-2.5 py-1 cursor-pointer disabled:opacity-50" style={FONT_SANS}>Approve</button><button onClick={() => handleAction("reject", t._id)} disabled={isMutating} className="text-xs border border-destructive/40 text-destructive px-2.5 py-1 cursor-pointer disabled:opacity-50" style={FONT_SANS}>Reject</button></>)}
-                      {t.status === "approved" && <button onClick={() => setShipTarget(t._id)} className="text-xs border border-primary/40 text-primary px-2.5 py-1 cursor-pointer" style={FONT_SANS}>Ship</button>}
-                      {t.status === "shipped" && <button onClick={() => { setReceiveTarget(t); setReceivedQtys(Object.fromEntries(t.items.map((i) => [i.productId, i.qty]))); }} className="text-xs border border-primary/40 text-primary px-2.5 py-1 cursor-pointer" style={FONT_SANS}>Receive</button>}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+            )}
 
       {/* Ship dialog */}
       {shipTarget && (
