@@ -509,6 +509,31 @@ export const adminAuth = {
   },
 };
 
+// ── Geo context (public, v1-compatible shape) ───────────────────────────────
+
+export const geo = {
+  context() {
+    return request<Record<string, unknown>>("GET", "/geo/context", undefined, {
+      context: "none",
+    });
+  },
+};
+
+// ── Admin currency configuration ───────────────────────────────────────────
+
+export const currencyConfig = {
+  get() {
+    return request<Record<string, unknown>>("GET", "/admin/currency-config", undefined, {
+      context: "admin",
+    });
+  },
+  update(dto: Record<string, unknown>) {
+    return request<Record<string, unknown>>("PATCH", "/admin/currency-config", dto, {
+      context: "admin",
+    });
+  },
+};
+
 // ── Users ────────────────────────────────────────────────────────────────────
 
 export const users = {
@@ -990,6 +1015,15 @@ export const orders = {
 };
 
 export const payments = {
+  initialize(dto: { orderId: string; provider?: "paystack" | "flutterwave" | "stripe" }) {
+    return request<{
+      checkoutUrl?: string;
+      clientSecret?: string;
+      reference: string;
+      provider: string;
+      currency?: string;
+    }>("POST", "/payments/initialize", dto, { context: "none" });
+  },
   statusByReference(reference: string) {
     return request<Record<string, unknown>>(
       "GET",

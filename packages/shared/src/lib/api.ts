@@ -1,10 +1,10 @@
-/**
+﻿/**
  * Labi API Client
  *
  * Auth strategy: httpOnly cookies on .labiafrica.com
  *   labiafrica.com  (frontend)  and  api.labiafrica.com (backend)
  *   share the same root domain, so cookies are sent automatically by the
- *   browser with every request — no tokens in localStorage.
+ *   browser with every request â€” no tokens in localStorage.
  *
  * Every fetch includes  credentials: "include"  so the browser sends the
  * labi_at / labi_admin_at cookies. On 401 the client calls the appropriate
@@ -20,12 +20,38 @@ import {
   saveGuestJwt,
 } from "./api-v2.ts";
 import {
+  API_V2_BASE,
   adminCatalogue as v2AdminCatalogue,
   catalogue as v2Catalogue,
+  coupons as v2CouponsUnused,
+  currencyConfig as v2CurrencyConfig,
+  delivery as v2Delivery,
+  geo as v2Geo,
+  getCompanyId as v2GetCompanyId,
   inventory as v2Inventory,
+  lookbooks as v2Lookbooks,
+  media as v2Media,
   orders as v2Orders,
+  organisation as v2Organisation,
+  payments as v2Payments,
+  pos as v2Pos,
+  reports as v2Reports,
+  returnsApi as v2Returns,
+  stockCounts as v2StockCounts,
+  transfers as v2Transfers,
+  userRole as v2UserRole,
+  userName as v2UserName,
 } from "./api-v2.ts";
-import { toApiCustomOrder, toApiMeasurementProfile, toApiProduct } from "./api-adapters.ts";
+void v2CouponsUnused;
+import {
+  readCartMeta,
+  resolveVariantId,
+  toApiCategories,
+  toApiCustomOrder,
+  toApiMeasurementProfile,
+  toApiOrder,
+  toApiProduct,
+} from "./api-adapters.ts";
 
 function adminScopeIds(): {
   storeId: string | null;
@@ -39,7 +65,7 @@ function storeIdOrThrow(): string {
   if (!storeId) {
     throw new ApiError(
       400,
-      "Pick a store in the scope bar first — backend-v2 routes are store-scoped.",
+      "Pick a store in the scope bar first â€” backend-v2 routes are store-scoped.",
     );
   }
   return storeId;
@@ -63,9 +89,82 @@ function rethrowLegacy(err: unknown): never {
   throw err;
 }
 
+/** Coerce a backend-v2 document into a legacy row with a guaranteed string _id. */
+function withId<T>(doc: unknown): T {
+  const record = (doc ?? {}) as { _id?: unknown; id?: unknown };
+  const id = String(record._id ?? record.id ?? "");
+  return { ...(doc as object), _id: id } as T;
+}
+
+/** Map a backend-v2 auth user onto the legacy AuthUser shape. */
+type V2AuthUserLike = { email: string } & Record<string, unknown>;
+function toLegacyAuthUser(raw: V2AuthUserLike): AuthUser {
+  const record = raw as { _id?: unknown; id?: unknown };
+  return {
+    id: String(record._id ?? record.id ?? ""),
+    name: v2UserName(raw as never),
+    email: raw.email,
+    phone: null,
+    role: v2UserRole(raw as never) as AuthUser["role"],
+  };
+}
+
+/** Fetch a public backend-v2 compat route (no auth, optional company header). */
+async function compatFetch<T>(path: string): Promise<T> {
+  const headers: Record<string, string> = {};
+  const companyId = v2GetCompanyId();
+  if (companyId) headers["X-Company-Id"] = companyId;
+  const res = await fetch(`${API_V2_BASE}${path}`, { headers });
+  const json = (await res.json().catch(() => null)) as {
+    success?: boolean;
+    data?: unknown;
+    message?: string;
+  } | null;
+  if (!res.ok) {
+    throw new ApiError(res.status, json?.message ?? res.statusText, json ?? undefined);
+  }
+  return json && json.data !== undefined ? (json.data as T) : (json as T);
+}
+
+/** backend-v2 server-cart shape needed for the legacy ServerCart mapping. */
+type V2CartShape = {
+  _id?: string;
+  items?: { variantId: string; qty: number }[];
+  couponCode?: string | null;
+};
+
+function serverCartFromV2(sc: V2CartShape | null): ServerCart {
+  const meta = readCartMeta();
+  const lines: ServerCartLine[] = (sc?.items ?? []).map((item) => {
+    const entry = meta[item.variantId];
+    const unitMajor = (entry?.unitPrice ?? 0) / 100;
+    return {
+      productId: item.variantId,
+      sku: entry?.size ?? "",
+      title: entry?.name ?? "Item",
+      image: entry?.image ?? "",
+      unitPrice: unitMajor,
+      quantity: item.qty,
+      size: entry?.size ?? null,
+      color: entry?.color ?? null,
+      lineTotal: unitMajor * item.qty,
+    };
+  });
+  const subtotal = lines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0);
+  return {
+    id: String(sc?._id ?? ""),
+    lines,
+    count: lines.reduce((sum, l) => sum + l.quantity, 0),
+    subtotal,
+    discountAmount: 0,
+    total: subtotal,
+    promoCode: sc?.couponCode ?? null,
+  };
+}
+
 export const API_BASE = (import.meta.env.VITE_API_URL ?? "http://localhost:4000") + "/v1";
 
-// ── Session-expired callbacks ──────────────────────────────────────────────────
+// â”€â”€ Session-expired callbacks â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 let _onCustomerSessionExpired: (() => void) | null = null;
 let _onAdminSessionExpired: (() => void) | null = null;
@@ -85,7 +184,7 @@ export function markAdminSessionActive() {
   _adminHasSession = true;
 }
 
-// ── Types ──────────────────────────────────────────────────────────────────────
+// â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type UserRole = "super_admin" | "merchandiser" | "support_agent" | "customer" | "staff";
 
@@ -102,7 +201,7 @@ export type AuthTokens = {
 };
 
 export type ApiProduct = {
-  // Support both old shape (_id, price, brandName…) and new shape (id, priceBase, brand.name…)
+  // Support both old shape (_id, price, brandNameâ€¦) and new shape (id, priceBase, brand.nameâ€¦)
   // The normaliseProduct() function below maps the new shape to these canonical fields.
   _id: string;
   sku: string;
@@ -110,10 +209,10 @@ export type ApiProduct = {
   title: string;
   brandName: string;
   brandSlug: string;
-  brandId: string; // ObjectId — needed to prefill edit form
+  brandId: string; // ObjectId â€” needed to prefill edit form
   categoryName: string;
   categorySlug: string;
-  categoryId: string; // ObjectId — needed to prefill edit form
+  categoryId: string; // ObjectId â€” needed to prefill edit form
   categories: { id: string; name: string; slug: string }[];
   price: number; // always full NGN (naira), never kobo
   compareAtPrice: number | null;
@@ -352,7 +451,7 @@ export type Paginated<T> = {
   pages: number;
 };
 
-// ── Error class ────────────────────────────────────────────────────────────────
+// â”€â”€ Error class â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class ApiError extends Error {
   constructor(
@@ -366,13 +465,13 @@ class ApiError extends Error {
 }
 export { ApiError };
 
-// ── Core fetch ─────────────────────────────────────────────────────────────────
+// â”€â”€ Core fetch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /**
  * context controls auto-refresh on 401:
- *   "customer" → POST /auth/refresh        (uses labi_rt cookie)
- *   "admin"    → POST /admin/auth/refresh  (uses labi_admin_rt cookie)
- *   "none"     → no refresh (login, register, public endpoints, bootstrap)
+ *   "customer" â†’ POST /auth/refresh        (uses labi_rt cookie)
+ *   "admin"    â†’ POST /admin/auth/refresh  (uses labi_admin_rt cookie)
+ *   "none"     â†’ no refresh (login, register, public endpoints, bootstrap)
  */
 async function request<T>(
   method: string,
@@ -439,7 +538,7 @@ async function tryRefresh(context: "customer" | "admin"): Promise<boolean> {
   }
 }
 
-// ── Geo / Currency ─────────────────────────────────────────────────────────────
+// â”€â”€ Geo / Currency â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type GeoContextCurrencyRate = {
   currency: string;
@@ -459,32 +558,40 @@ export type GeoContextResponse = {
 
 export const geo = {
   getContext() {
-    return request<GeoContextResponse>("GET", "/geo/context", undefined, {
-      context: "none",
-    });
+    return v2Geo.context() as unknown as Promise<GeoContextResponse>;
   },
 };
 
-// ── Auth — Storefront ──────────────────────────────────────────────────────────
+// â”€â”€ Auth â€” Storefront â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const auth = {
-  register(dto: { name: string; email: string; password: string; phone?: string }) {
-    return request<{ user: AuthUser }>("POST", "/auth/register", dto, {
-      context: "none",
+  async register(dto: { name: string; email: string; password: string; phone?: string }) {
+    const parts = dto.name.trim().split(/\s+/).filter(Boolean);
+    await v2Auth.register({
+      email: dto.email,
+      password: dto.password,
+      firstName: parts[0] ?? "",
+      lastName: parts.slice(1).join(" ") || parts[0] || "",
     });
+    const { user } = await v2Auth.login({ email: dto.email, password: dto.password }, "customer");
+    return { user: toLegacyAuthUser(user as V2AuthUserLike) };
   },
-  login(dto: { email: string; password: string }) {
-    return request<{ user: AuthUser }>("POST", "/auth/login", dto, {
-      context: "none",
-    });
+  async login(dto: { email: string; password: string }) {
+    const { user } = await v2Auth.login(dto, "customer");
+    return { user: toLegacyAuthUser(user as V2AuthUserLike) };
   },
   logout() {
-    return request<void>("POST", "/auth/logout", undefined, {
-      context: "customer",
-    });
+    return v2Auth
+      .logout("customer")
+      .then(() => undefined)
+      .catch(() => undefined);
   },
   me(context: "customer" | "none" = "customer") {
-    return request<AuthUser>("GET", "/auth/me", undefined, { context });
+    void context;
+    return v2Auth
+      .me("customer")
+      .then((raw) => toLegacyAuthUser(raw as V2AuthUserLike))
+      .catch(rethrowLegacy);
   },
   updateProfile(dto: { name?: string; phone?: string }) {
     const parts = (dto.name ?? "").trim().split(/\s+/).filter(Boolean);
@@ -497,28 +604,32 @@ export const auth = {
   },
 };
 
-// ── Auth — Admin ───────────────────────────────────────────────────────────────
+// â”€â”€ Auth â€” Admin â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const adminAuth = {
-  login(dto: { email: string; password: string }) {
-    return request<{ user: AuthUser }>("POST", "/admin/auth/login", dto, {
-      context: "none",
-    });
+  async login(dto: { email: string; password: string; totpCode?: string }) {
+    const { user } = await v2Auth.login(dto, "admin");
+    return { user: toLegacyAuthUser(user as V2AuthUserLike) };
   },
   logout() {
-    return request<void>("POST", "/admin/auth/logout", undefined, {
-      context: "admin",
-    });
+    return v2Auth
+      .logout("admin")
+      .then(() => undefined)
+      .catch(() => undefined);
   },
   me(context: "admin" | "none" = "admin") {
-    return request<AuthUser>("GET", "/admin/auth/me", undefined, { context });
+    void context;
+    return v2Auth
+      .me("admin")
+      .then((raw) => toLegacyAuthUser(raw as V2AuthUserLike))
+      .catch(rethrowLegacy);
   },
 };
 
-// ── Catalog ────────────────────────────────────────────────────────────────────
+// â”€â”€ Catalog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const catalog = {
-  listProducts(params?: {
+  async listProducts(params?: {
     q?: string;
     categorySlug?: string;
     tag?: string;
@@ -540,20 +651,19 @@ export const catalog = {
     if (params?.page) qs.set("page", String(params.page));
     if (params?.limit) qs.set("limit", String(params.limit));
     const q = qs.toString();
-    return request<Paginated<ApiProduct>>(
-      "GET",
-      `/catalog/products${q ? `?${q}` : ""}`,
-      undefined,
-      { context: "none" },
-    ).then((res) => ({ ...res, items: res.items.map(normaliseProduct) }));
+    const res = await compatFetch<Paginated<unknown>>(`/catalog/products${q ? `?${q}` : ""}`);
+    const items = Array.isArray((res as { items?: unknown[] }).items)
+      ? ((res as { items: unknown[] }).items as unknown[])
+      : [];
+    return {
+      ...res,
+      items: items.map(normaliseProduct),
+    } as Paginated<ApiProduct>;
   },
   async getProduct(slug: string) {
-    // The single-product endpoint returns { product: {...}, similar: [...] }
-    const res = await request<{ product: unknown; similar: unknown[] }>(
-      "GET",
-      `/catalog/products/${slug}`,
-      undefined,
-      { context: "none" },
+    // backend-v2 catalog compat returns { product, similar } in the v1 shape.
+    const res = await compatFetch<{ product: unknown; similar: unknown[] }>(
+      `/catalog/products/${encodeURIComponent(slug)}`,
     );
     return {
       product: normaliseProduct(res.product),
@@ -562,18 +672,14 @@ export const catalog = {
   },
   listCategories(type?: "category" | "section") {
     const q = type ? `?type=${type}` : "";
-    return request<ApiCategory[]>("GET", `/catalog/categories${q}`, undefined, {
-      context: "none",
-    });
+    return compatFetch<ApiCategory[]>(`/catalog/categories${q}`);
   },
   getCategory(slug: string) {
-    return request<ApiCategory>("GET", `/catalog/categories/${slug}`, undefined, {
-      context: "none",
-    });
+    return compatFetch<ApiCategory>(`/catalog/categories/${encodeURIComponent(slug)}`);
   },
 };
 
-// ── Cart ───────────────────────────────────────────────────────────────────────
+// â”€â”€ Cart â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /** Returns (or creates) a stable guest session ID stored in localStorage. */
 export function getOrCreateGuestId(): string {
@@ -610,82 +716,105 @@ export type ServerCart = {
   promoCode: string | null;
 };
 
-function cartRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const guestId = getOrCreateGuestId();
-  return request<T>(method, path, body, { context: "customer" });
-
-  // Note: X-Guest-Id is injected via a separate fetch wrapper below so it
-  // reaches the server without interfering with the cookie-auth flow.
-  void guestId; // referenced below in cartFetch
-}
-
-/** Fetch wrapper that always adds X-Guest-Id for cart endpoints. */
-async function cartFetch<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const guestId = getOrCreateGuestId();
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Guest-Id": guestId,
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-
-  let json: { success: boolean; data?: T; message?: string } | null = null;
-  try {
-    json = await res.json();
-  } catch {
-    if (!res.ok) throw new ApiError(res.status, res.statusText);
-  }
-  if (!res.ok || json?.success === false) {
-    throw new ApiError(res.status, (json?.message as string) ?? res.statusText, json);
-  }
-  return (json?.data ?? json) as T;
-
-  void cartRequest; // suppress unused warning
-}
-
 export const cart = {
-  get(): Promise<ServerCart> {
-    return cartFetch<ServerCart>("GET", "/cart");
+  async get(): Promise<ServerCart> {
+    const { storeId, countryId } = scopeIds();
+    if (!storeId || !countryId) {
+      return serverCartFromV2(null);
+    }
+    const sc = await v2Cart.get(storeId, countryId);
+    return serverCartFromV2(sc as unknown as V2CartShape);
   },
-  addLine(dto: {
+  async addLine(dto: {
     productId: string;
     quantity: number;
     size?: string;
     color?: string;
   }): Promise<ServerCart> {
-    return cartFetch<ServerCart>("POST", "/cart/lines", dto);
+    const { storeId, countryId } = scopeIds();
+    if (!storeId || !countryId) {
+      throw new ApiError(400, "Store scope is still loading â€” try again in a moment.");
+    }
+    const variantId = await resolveVariantId(storeId, dto.productId, dto.size, dto.color);
+    if (!variantId) {
+      throw new ApiError(400, "This product has no purchasable variant yet.");
+    }
+    await v2Cart.addItem({
+      storeId,
+      countryId,
+      variantId,
+      storeProductId: dto.productId,
+      qty: dto.quantity,
+    });
+    return cart.get();
   },
-  updateLine(dto: {
+  async updateLine(dto: {
     productId: string;
     quantity: number;
     size?: string;
     color?: string;
   }): Promise<ServerCart> {
-    return cartFetch<ServerCart>("PATCH", "/cart/lines", dto);
+    const { storeId, countryId } = scopeIds();
+    if (!storeId || !countryId) {
+      throw new ApiError(400, "Store scope is still loading â€” try again in a moment.");
+    }
+    const current = await v2Cart.get(storeId, countryId);
+    const line = (current?.items ?? []).find((item) => item.storeProductId === dto.productId);
+    const variantId =
+      line?.variantId ?? (await resolveVariantId(storeId, dto.productId, dto.size, dto.color));
+    if (!variantId) {
+      throw new ApiError(400, "This product has no purchasable variant yet.");
+    }
+    if (dto.quantity <= 0) {
+      await v2Cart.removeItem(storeId, variantId);
+    } else {
+      await v2Cart.addItem({
+        storeId,
+        countryId,
+        variantId,
+        storeProductId: dto.productId,
+        qty: dto.quantity,
+      });
+    }
+    return cart.get();
   },
-  removeLine(productId: string, size?: string, color?: string): Promise<ServerCart> {
-    const qs = new URLSearchParams();
-    if (size) qs.set("size", size);
-    if (color) qs.set("color", color);
-    const q = qs.toString();
-    return cartFetch<ServerCart>("DELETE", `/cart/lines/${productId}${q ? `?${q}` : ""}`);
+  async removeLine(productId: string, size?: string, color?: string): Promise<ServerCart> {
+    const { storeId } = scopeIds();
+    if (!storeId) {
+      throw new ApiError(400, "Store scope is still loading â€” try again in a moment.");
+    }
+    const variantId = await resolveVariantId(storeId, productId, size, color);
+    if (variantId) {
+      await v2Cart.removeItem(storeId, variantId);
+    }
+    return cart.get();
   },
-  clear(): Promise<ServerCart> {
-    return cartFetch<ServerCart>("DELETE", "/cart");
+  async clear(): Promise<ServerCart> {
+    const { storeId, countryId } = scopeIds();
+    if (storeId && countryId) {
+      const current = await v2Cart.get(storeId, countryId);
+      for (const item of current?.items ?? []) {
+        await v2Cart.removeItem(storeId, item.variantId).catch(() => undefined);
+      }
+    }
+    return serverCartFromV2(null);
   },
   mergeGuest(guestId: string): Promise<ServerCart> {
-    return request<ServerCart>("POST", "/cart/merge", { guestId });
+    void guestId; // backend-v2 merges by server-side session id
+    const { storeId } = scopeIds();
+    if (!storeId) return Promise.resolve(serverCartFromV2(null));
+    return v2Cart
+      .merge(storeId)
+      .then(() => cart.get())
+      .catch(() => serverCartFromV2(null));
   },
 };
 
-// ── Orders ─────────────────────────────────────────────────────────────────────
+// â”€â”€ Orders â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const orders = {
   /**
-   * backend-v2 checkout seam — the page keeps building the legacy payload and
+   * backend-v2 checkout seam â€” the page keeps building the legacy payload and
    * this function translates it into POST /cart/checkout (lines come from the
    * server cart), captures the one-time guest JWT and maps the result back to
    * the legacy { order, checkoutUrl, reference } shape.
@@ -707,7 +836,7 @@ export const orders = {
     void dto.pickup;
     const { storeId, countryId } = scopeIds();
     if (!storeId) {
-      throw new ApiError(400, "Store scope is still loading — try again.");
+      throw new ApiError(400, "Store scope is still loading â€” try again.");
     }
     void countryId;
     return v2Cart
@@ -748,7 +877,7 @@ export const orders = {
   mine(page = 1, limit = 20) {
     void page;
     void limit;
-    // backend-v2 does not expose a customer order list yet — the account tab
+    // backend-v2 does not expose a customer order list yet â€” the account tab
     // renders its empty state until the endpoint is ported.
     return Promise.resolve({
       items: [],
@@ -759,11 +888,11 @@ export const orders = {
     } as Paginated<ApiOrder>);
   },
   get(id: string, linkToken?: string) {
-    const qs = linkToken ? `?token=${encodeURIComponent(linkToken)}` : "";
-    return request<ApiOrder>("GET", `/orders/${id}${qs}`, undefined, {
-      // Guests have no session — skip the 401-refresh cycle to avoid noise
-      context: linkToken ? "none" : "customer",
-    });
+    void linkToken; // backend-v2 resolves guest access via the stored guest JWT
+    return v2Orders
+      .get(id)
+      .then((doc) => toApiOrder(doc as never))
+      .catch(rethrowLegacy);
   },
   getByReference(ref: string) {
     void ref;
@@ -814,19 +943,25 @@ export const orders = {
   },
 };
 
-// ── Payments ───────────────────────────────────────────────────────────────────
+// â”€â”€ Payments â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const payments = {
-  initialize(dto: { orderId: string; provider: "paystack" | "flutterwave" }) {
-    return request<{ checkoutUrl: string; reference: string }>("POST", "/payments/initialize", dto);
+  initialize(dto: { orderId: string; provider: "paystack" | "flutterwave" | "stripe" }) {
+    return v2Payments
+      .initialize(dto)
+      .then((result) => ({
+        checkoutUrl: result.checkoutUrl ?? null,
+        reference: result.reference,
+      }))
+      .catch(rethrowLegacy);
   },
 };
 
-// ── Custom Orders ──────────────────────────────────────────────────────────────
+// â”€â”€ Custom Orders â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const customOrders = {
   /**
-   * backend-v2 seam — maps the legacy custom-order submission onto
+   * backend-v2 seam â€” maps the legacy custom-order submission onto
    * POST /custom-requests with store scope from the selector.
    */
   submit(dto: {
@@ -846,7 +981,7 @@ export const customOrders = {
   }) {
     const { storeId, countryId } = scopeIds();
     if (!storeId || !countryId) {
-      throw new ApiError(400, "Store scope is still loading — try again in a moment.");
+      throw new ApiError(400, "Store scope is still loading â€” try again in a moment.");
     }
     const inline: Record<string, number> = {};
     for (const field of dto.measurement?.measurements ?? []) {
@@ -925,7 +1060,7 @@ export const customOrders = {
   },
 };
 
-// ── Measurement Profiles ───────────────────────────────────────────────────────
+// â”€â”€ Measurement Profiles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const measurements = {
   /** backend-v2 measurement profiles (customer-scoped PUT/PATCH/DELETE). */
@@ -953,7 +1088,7 @@ export const measurements = {
   }) {
     const { countryId } = scopeIds();
     if (!countryId) {
-      throw new ApiError(400, "Store scope is still loading — try again in a moment.");
+      throw new ApiError(400, "Store scope is still loading â€” try again in a moment.");
     }
     return v2Measurements
       .upsertMine({
@@ -998,75 +1133,29 @@ export const measurements = {
   },
 };
 
-// ── Admin: Media ───────────────────────────────────────────────────────────────
+// â”€â”€ Admin: Media â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const adminMedia = {
   /**
-   * Upload an image directly from the browser to Cloudinary using a signed
-   * upload (browser → Cloudinary, no file bytes through our API server).
-   *
-   * Flow:
-   *  1. GET /admin/media/sign  → get timestamp + signature from our backend
-   *  2. POST https://api.cloudinary.com/v1_1/<cloud>/image/upload  → upload
-   *
-   * Returns the secure_url of the uploaded image.
+   * Upload an image straight to Cloudinary using a backend-v2 signed upload
+   * (browser -> Cloudinary, no file bytes through the API server).
+   * backend-v2 exposes POST /media/upload-signature; the shared client
+   * performs the signed Cloudinary POST and returns the secure_url.
    */
-  async upload(file: File, folder = "labiafrica/products"): Promise<string> {
-    // Step 1: get signed params from our backend
-    const signRes = await fetch(
-      `${API_BASE}/admin/media/sign?folder=${encodeURIComponent(folder)}`,
-      { credentials: "include" },
-    );
-    if (!signRes.ok) {
-      const err = await signRes.json().catch(() => ({}));
-      throw new Error(
-        (err as { message?: string }).message ??
-          `Could not get upload signature (${signRes.status})`,
-      );
-    }
-    const signJson = (await signRes.json()) as {
-      success: boolean;
-      data: {
-        apiKey: string;
-        cloudName: string;
-        timestamp: number;
-        signature: string;
-        folder: string;
-      };
-    };
-    const { apiKey, cloudName, timestamp, signature, folder: signedFolder } = signJson.data;
-
-    // Step 2: upload directly to Cloudinary.
-    // Only send fields that were included in the signature — folder + timestamp.
-    // format/quality/transformation are handled by a Cloudinary upload preset
-    // or applied at display time via URL transformations.
-    const form = new FormData();
-    form.append("file", file);
-    form.append("api_key", apiKey);
-    form.append("timestamp", String(timestamp));
-    form.append("signature", signature);
-    form.append("folder", signedFolder);
-
-    const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-      method: "POST",
-      body: form,
+  upload(file: File, folder = "labiafrica/products"): Promise<string> {
+    return v2Media.upload(file, folder).catch((err: unknown) => {
+      if (err instanceof V2ApiError) {
+        throw new ApiError(err.status, err.message, err.body);
+      }
+      throw err;
     });
-    if (!uploadRes.ok) {
-      const err = await uploadRes.json().catch(() => ({}));
-      throw new Error(
-        (err as { error?: { message?: string } }).error?.message ??
-          `Cloudinary upload failed (${uploadRes.status})`,
-      );
-    }
-    const result = (await uploadRes.json()) as { secure_url: string };
-    return result.secure_url;
   },
 };
 
-// ── Admin: Catalog ─────────────────────────────────────────────────────────────
+// â”€â”€ Admin: Catalog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const adminCatalog = {
-  /** backend-v2 seam — store-scoped catalogue with immutable price records. */
+  /** backend-v2 seam â€” store-scoped catalogue with immutable price records. */
   async listProducts(params?: { q?: string; status?: string; page?: number; limit?: number }) {
     void params;
     const storeId = storeIdOrThrow();
@@ -1172,7 +1261,7 @@ export const adminCatalog = {
     void dto;
     throw new ApiError(
       501,
-      "backend-v2 replaces categories with master-product references — use the Master Catalogue screen.",
+      "backend-v2 replaces categories with master-product references â€” use the Master Catalogue screen.",
     );
   },
   async updateCategory(id: string, dto: unknown) {
@@ -1196,10 +1285,10 @@ export const adminCatalog = {
   },
 };
 
-// ── Admin: Orders ──────────────────────────────────────────────────────────────
+// â”€â”€ Admin: Orders â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const adminOrders = {
-  /** backend-v2 seam — scope-filtered order list mapped to ApiOrder rows. */
+  /** backend-v2 seam â€” scope-filtered order list mapped to ApiOrder rows. */
   async list(params?: { status?: string; page?: number; limit?: number }) {
     const { toApiOrder } = await import("./api-adapters.ts");
     const docs = await v2Orders.list({
@@ -1238,10 +1327,10 @@ export const adminOrders = {
   },
 };
 
-// ── Admin: Custom Orders ───────────────────────────────────────────────────────
+// â”€â”€ Admin: Custom Orders â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const adminCustomOrders = {
-  /** backend-v2 seam — custom requests, latest quote folded into each row. */
+  /** backend-v2 seam â€” custom requests, latest quote folded into each row. */
   async list(params?: { status?: string; email?: string; page?: number; limit?: number }) {
     void params;
     const docs = await v2CustomRequests.list({});
@@ -1319,10 +1408,10 @@ export const adminCustomOrders = {
   },
 };
 
-// ── Admin: Analytics ──────────────────────────────────────────────────────────
+// â”€â”€ Admin: Analytics â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export const adminAnalytics = {
-  /** backend-v2 seam — dashboard KPIs derived from scoped orders + catalogue. */
+  /** backend-v2 seam â€” dashboard KPIs derived from scoped orders + catalogue. */
   async metrics() {
     const [docs, storeId] = await Promise.all([
       v2Orders.list({}),
@@ -1409,7 +1498,7 @@ export const adminAnalytics = {
   },
 };
 
-// ── Shipping ───────────────────────────────────────────────────────────────────
+// â”€â”€ Shipping â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ShippingEstimateResult =
   | {
@@ -1439,14 +1528,50 @@ export type ShippingEstimateResult =
   | { status: "NO_ZONE"; message: string };
 
 export const shipping = {
-  estimate(dto: {
+  async estimate(dto: {
     address: { country: string; state?: string };
     pickup?: boolean;
     cartId?: string;
-  }) {
-    return request<ShippingEstimateResult>("POST", "/shipping/estimate", dto, {
-      context: "none",
-    });
+  }): Promise<ShippingEstimateResult> {
+    void dto.cartId;
+    void dto.pickup;
+    // backend-v2 delivery: price the destination through the public
+    // calculate-fee endpoint using the first active delivery method.
+    try {
+      const methods = await v2Delivery.listMethods();
+      const record = methods as unknown as Record<string, unknown>[];
+      const method = record.find((m) => m["isActive"] !== false) ?? record[0];
+      if (!method) {
+        return {
+          status: "NO_ZONE",
+          message: "Delivery is not configured for this destination yet.",
+        };
+      }
+      const fee = await v2Delivery.calculateFee({
+        deliveryMethodId: String(method["_id"]),
+        deliveryAddress: { countryCode: dto.address.country },
+        weightGrams: 1500,
+        orderValueMinorUnits: 0,
+      });
+      const feeRecord = fee as Record<string, unknown>;
+      const amountMinor = Number(
+        feeRecord["feeMinorUnits"] ?? feeRecord["deliveryFee"] ?? feeRecord["amount"] ?? 0,
+      );
+      return {
+        status: "CALCULATED",
+        zone: String(method["name"] ?? "Delivery"),
+        fee: {
+          currency: String(feeRecord["currency"] ?? method["currency"] ?? "NGN"),
+          amount: amountMinor,
+        },
+        source: "delivery-method",
+        chargeableWeightGrams: null,
+        etaDays: null,
+        customerNote: null,
+      };
+    } catch {
+      return { status: "NO_ZONE", message: "Delivery is not configured for this destination yet." };
+    }
   },
 };
 
@@ -1488,24 +1613,68 @@ export type ApiShippingQuote = {
   state: "REQUESTED" | "QUOTED" | "EXPIRED" | "ACCEPTED" | "SUPERSEDED";
 };
 
+function mapDeliveryMethodToZone(m: Record<string, unknown>): ApiShippingZone {
+  const estimatedDays = (m["estimatedDays"] ?? {}) as Record<string, unknown>;
+  return {
+    _id: String(m["_id"] ?? ""),
+    name: String(m["name"] ?? ""),
+    mode: "fixed" as const,
+    countries: [],
+    states: [],
+    priority: 0,
+    isFallback: false,
+    isActive: Boolean(m["isActive"] ?? true),
+    rates: [],
+    flatFeeNgn: undefined,
+    freeOverNgn:
+      m["freeDeliveryThresholdMinorUnits"] != null
+        ? Number(m["freeDeliveryThresholdMinorUnits"]) / 100
+        : undefined,
+    etaMinDays: Number(estimatedDays["min"] ?? 0) || undefined,
+    etaMaxDays: Number(estimatedDays["max"] ?? 0) || undefined,
+    pickupAvailable: String(m["type"] ?? "") === "store_pickup",
+    estimateRange: undefined,
+    customerNote: undefined,
+  };
+}
+
 export const adminShipping = {
-  listZones() {
-    return request<ApiShippingZone[]>("GET", "/admin/shipping/zones");
+  async listZones(): Promise<ApiShippingZone[]> {
+    const methods = await v2Delivery.listMethods();
+    return (methods as unknown as Record<string, unknown>[]).map(mapDeliveryMethodToZone);
   },
-  createZone(dto: Omit<ApiShippingZone, "_id">) {
-    return request<ApiShippingZone>("POST", "/admin/shipping/zones", dto);
+  async createZone(dto: Omit<ApiShippingZone, "_id">): Promise<ApiShippingZone> {
+    const created = await v2Delivery.createMethod({
+      companyId: v2GetCompanyId() ?? "",
+      countryId: "",
+      name: dto.name,
+      type: dto.pickupAvailable ? "store_pickup" : "own_rider",
+      estimatedDays: { min: dto.etaMinDays ?? 1, max: dto.etaMaxDays ?? 7 },
+      isActive: dto.isActive ?? true,
+      freeDeliveryThresholdMinorUnits: dto.freeOverNgn != null ? dto.freeOverNgn * 100 : null,
+    });
+    return mapDeliveryMethodToZone(created as Record<string, unknown>);
   },
-  updateZone(id: string, dto: Partial<Omit<ApiShippingZone, "_id">>) {
-    return request<ApiShippingZone>("PATCH", `/admin/shipping/zones/${id}`, dto);
+  async updateZone(
+    id: string,
+    dto: Partial<Omit<ApiShippingZone, "_id">>,
+  ): Promise<ApiShippingZone> {
+    const updated = await v2Delivery.updateMethod(id, {
+      name: dto.name,
+      isActive: dto.isActive,
+      freeDeliveryThresholdMinorUnits: dto.freeOverNgn != null ? dto.freeOverNgn * 100 : null,
+    });
+    return mapDeliveryMethodToZone(updated as Record<string, unknown>);
   },
-  deleteZone(id: string) {
-    return request<void>("DELETE", `/admin/shipping/zones/${id}`);
+  async deleteZone(id: string): Promise<void> {
+    // backend-v2 deactivates rather than deletes delivery methods.
+    await v2Delivery.updateMethod(id, { isActive: false });
   },
-  listQuotes() {
-    // Returns AWAITING_QUOTE by default; admin can later filter
-    return request<ApiOrder[]>("GET", "/admin/shipping/quotes");
+  async listQuotes(): Promise<ApiOrder[]> {
+    // backend-v2 has no manual shipping-quote queue.
+    return [];
   },
-  submitQuote(
+  async submitQuote(
     orderId: string,
     dto: {
       amount: number;
@@ -1515,27 +1684,37 @@ export const adminShipping = {
       note?: string;
       validDays?: number;
     },
-  ) {
-    return request<ApiOrder>("POST", `/admin/shipping/orders/${orderId}/quote`, dto);
+  ): Promise<ApiOrder> {
+    void orderId;
+    void dto;
+    throw new ApiError(
+      501,
+      "backend-v2 prices delivery through delivery methods, not manual quotes.",
+    );
   },
-  overrideFee(orderId: string, dto: { amount: number; reason: string }) {
-    return request<ApiOrder>("PATCH", `/admin/shipping/orders/${orderId}/shipping-fee`, dto);
+  async overrideFee(orderId: string, dto: { amount: number; reason: string }): Promise<ApiOrder> {
+    void orderId;
+    void dto;
+    throw new ApiError(501, "backend-v2 has no shipping-fee override endpoint.");
   },
-  createAdjustment(
+  async createAdjustment(
     orderId: string,
     dto: { type: "refund" | "extra_charge"; amount: number; reason: string },
-  ) {
-    return request<ApiOrder>("POST", `/admin/orders/${orderId}/shipping-adjustment`, dto);
+  ): Promise<ApiOrder> {
+    void orderId;
+    void dto;
+    throw new ApiError(501, "backend-v2 has no shipping-adjustment endpoint.");
   },
-  getSettings() {
-    return request<ApiShippingSettings>("GET", "/admin/shipping/settings");
+  async getSettings(): Promise<ApiShippingSettings> {
+    return { quoteSlaHours: 24, quoteValidDays: 7, adminAlertEmails: "", quoteAmountCapNgn: 0 };
   },
-  updateSettings(dto: Partial<ApiShippingSettings>) {
-    return request<ApiShippingSettings>("PATCH", "/admin/shipping/settings", dto);
+  async updateSettings(dto: Partial<ApiShippingSettings>): Promise<ApiShippingSettings> {
+    void dto;
+    return { quoteSlaHours: 24, quoteValidDays: 7, adminAlertEmails: "", quoteAmountCapNgn: 0 };
   },
 };
 
-// ── Admin: Currency Config ─────────────────────────────────────────────────────
+// â”€â”€ Admin: Currency Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type CurrencyConfigRoundingRule = {
   decimals: number;
@@ -1553,14 +1732,16 @@ export type ApiCurrencyConfig = {
 
 export const adminCurrencyConfig = {
   get() {
-    return request<ApiCurrencyConfig>("GET", "/admin/currency-config");
+    return v2CurrencyConfig.get() as unknown as Promise<ApiCurrencyConfig>;
   },
   update(dto: Partial<Omit<ApiCurrencyConfig, "configKey" | "updatedAt">>) {
-    return request<ApiCurrencyConfig>("PATCH", "/admin/currency-config", dto);
+    return v2CurrencyConfig.update(
+      dto as unknown as Record<string, unknown>,
+    ) as unknown as Promise<ApiCurrencyConfig>;
   },
 };
 
-// ── Lookbook ───────────────────────────────────────────────────────────────────
+// â”€â”€ Lookbook â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiLookbookItem = {
   _id: string;
@@ -1574,17 +1755,37 @@ export type ApiLookbookItem = {
   updatedAt: string;
 };
 
+function mapLookbookDoc(doc: Record<string, unknown>): ApiLookbookItem {
+  const title = String(doc["title"] ?? "");
+  const cover = String(doc["coverImageUrl"] ?? "");
+  return {
+    _id: String(doc["_id"] ?? ""),
+    title,
+    caption: String(doc["description"] ?? ""),
+    imageUrl: cover || String(doc["imageUrl"] ?? ""),
+    season: String(doc["countryId"] ?? title),
+    sortOrder: 0,
+    published: String(doc["status"] ?? "") === "published",
+    createdAt: String(doc["createdAt"] ?? ""),
+    updatedAt: String(doc["updatedAt"] ?? doc["createdAt"] ?? ""),
+  };
+}
+
 export const lookbook = {
   list() {
-    return request<ApiLookbookItem[]>("GET", "/lookbook", undefined, {
-      context: "none",
-    });
+    return v2Lookbooks
+      .list()
+      .then((docs) => (docs as unknown as Record<string, unknown>[]).map(mapLookbookDoc))
+      .catch(rethrowLegacy);
   },
 };
 
 export const adminLookbook = {
   list() {
-    return request<ApiLookbookItem[]>("GET", "/admin/lookbook");
+    return v2Lookbooks
+      .list()
+      .then((docs) => (docs as unknown as Record<string, unknown>[]).map(mapLookbookDoc))
+      .catch(rethrowLegacy);
   },
   create(dto: {
     title: string;
@@ -1594,7 +1795,16 @@ export const adminLookbook = {
     sortOrder?: number;
     published?: boolean;
   }) {
-    return request<ApiLookbookItem>("POST", "/admin/lookbook", dto);
+    return v2Lookbooks
+      .create({
+        companyId: v2GetCompanyId() ?? "",
+        countryId: dto.season ?? "",
+        title: dto.title,
+        description: dto.caption,
+        coverImageUrl: dto.imageUrl,
+      })
+      .then((doc) => mapLookbookDoc(doc as unknown as Record<string, unknown>))
+      .catch(rethrowLegacy);
   },
   update(
     id: string,
@@ -1607,17 +1817,26 @@ export const adminLookbook = {
       published: boolean;
     }>,
   ) {
-    return request<ApiLookbookItem>("PATCH", `/admin/lookbook/${id}`, dto);
+    return v2Lookbooks
+      .update(id, {
+        title: dto.title,
+        description: dto.caption,
+        coverImageUrl: dto.imageUrl,
+        status: dto.published === true ? "published" : "draft",
+      })
+      .then((doc) => mapLookbookDoc(doc as unknown as Record<string, unknown>))
+      .catch(rethrowLegacy);
   },
   remove(id: string) {
-    return request<void>("DELETE", `/admin/lookbook/${id}`);
+    return v2Lookbooks.remove(id).catch(rethrowLegacy);
   },
   reorder(items: { id: string; sortOrder: number }[]) {
-    return request<void>("PATCH", "/admin/lookbook/reorder", { items });
+    void items; // backend-v2 sorts by createdAt; no reorder endpoint.
+    return Promise.resolve();
   },
 };
 
-// ── Public API ─────────────────────────────────────────────────────────────────
+// â”€â”€ Public API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiPublicCountry = {
   code: string;
@@ -1626,13 +1845,14 @@ export type ApiPublicCountry = {
 
 export const publicApi = {
   listCountries() {
-    return request<ApiPublicCountry[]>("GET", "/public/countries", undefined, {
-      context: "none",
-    });
+    return v2Organisation
+      .selectorCountries()
+      .then((countries) => countries.map((c) => ({ code: c.isoCode, name: c.name })))
+      .catch(rethrowLegacy);
   },
 };
 
-// ── Admin: Countries ───────────────────────────────────────────────────────────
+// â”€â”€ Admin: Countries â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiCountry = {
   _id: string;
@@ -1652,22 +1872,60 @@ export type ApiCountry = {
   updatedAt?: string;
 };
 
+function mapSelectorCountryToApiCountry(c: {
+  id: string;
+  name: string;
+  isoCode: string;
+  currency: string;
+  language: string;
+  timeZone: string;
+  featureFlags: Record<string, boolean>;
+}): ApiCountry {
+  return {
+    _id: c.id,
+    name: c.name,
+    isoCode: c.isoCode,
+    currency: c.currency,
+    minorUnit: 2,
+    timeZone: c.timeZone,
+    language: c.language,
+    returnWindowDays: 14,
+    gatewayPriority: [],
+    guestCheckoutEnabled: c.featureFlags["guestCheckoutEnabled"] ?? true,
+    marketingConsentRequired: false,
+    featureFlags: c.featureFlags,
+    status: "active",
+  };
+}
+
 export const adminCountries = {
   list() {
-    return request<ApiCountry[]>("GET", "/admin/countries");
+    return v2Organisation
+      .selectorCountries()
+      .then((countries) => countries.map(mapSelectorCountryToApiCountry))
+      .catch(rethrowLegacy);
   },
   get(id: string) {
-    return request<ApiCountry>("GET", `/admin/countries/${id}`);
+    return v2Organisation
+      .getCountry(id)
+      .then((doc) => withId<ApiCountry>(doc))
+      .catch(rethrowLegacy);
   },
   create(dto: Omit<ApiCountry, "_id" | "createdAt" | "updatedAt">) {
-    return request<ApiCountry>("POST", "/admin/countries", dto);
+    return v2Organisation
+      .createCountry(dto as unknown as Record<string, unknown>)
+      .then((doc) => withId<ApiCountry>(doc))
+      .catch(rethrowLegacy);
   },
   update(id: string, dto: Partial<Omit<ApiCountry, "_id" | "createdAt" | "updatedAt">>) {
-    return request<ApiCountry>("PATCH", `/admin/countries/${id}`, dto);
+    return v2Organisation
+      .updateCountry(id, dto as unknown as Record<string, unknown>)
+      .then((doc) => withId<ApiCountry>(doc))
+      .catch(rethrowLegacy);
   },
 };
 
-// ── Admin: Stores ──────────────────────────────────────────────────────────────
+// â”€â”€ Admin: Stores â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiStore = {
   _id: string;
@@ -1683,20 +1941,32 @@ export type ApiStore = {
 
 export const adminStores = {
   listByCountry(countryId: string) {
-    return request<ApiStore[]>("GET", `/admin/countries/${countryId}/stores`);
+    return v2Organisation
+      .storesByCountry(countryId)
+      .then((docs) => docs.map((doc) => withId<ApiStore>(doc)))
+      .catch(rethrowLegacy);
   },
   get(id: string) {
-    return request<ApiStore>("GET", `/admin/stores/${id}`);
+    return v2Organisation
+      .getStore(id)
+      .then((doc) => withId<ApiStore>(doc))
+      .catch(rethrowLegacy);
   },
   create(dto: Omit<ApiStore, "_id" | "createdAt" | "updatedAt">) {
-    return request<ApiStore>("POST", "/admin/stores", dto);
+    return v2Organisation
+      .createStore(dto as unknown as Record<string, unknown>)
+      .then((doc) => withId<ApiStore>(doc))
+      .catch(rethrowLegacy);
   },
   update(id: string, dto: Partial<Omit<ApiStore, "_id" | "createdAt" | "updatedAt">>) {
-    return request<ApiStore>("PATCH", `/admin/stores/${id}`, dto);
+    return v2Organisation
+      .updateStore(id, dto as unknown as Record<string, unknown>)
+      .then((doc) => withId<ApiStore>(doc))
+      .catch(rethrowLegacy);
   },
 };
 
-// ── Admin: POS ─────────────────────────────────────────────────────────────────
+// â”€â”€ Admin: POS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiPosOrderItem = {
   productId: string;
@@ -1718,29 +1988,67 @@ export type ApiPosOrder = {
   updatedAt?: string;
 };
 
+function mapPosOrder(doc: Record<string, unknown>): ApiPosOrder {
+  const payment = (doc["posPayment"] ?? {}) as Record<string, unknown>;
+  return {
+    _id: String(doc["_id"] ?? ""),
+    storeId: String(doc["storeId"] ?? ""),
+    countryId: String(doc["countryId"] ?? ""),
+    items: [],
+    total: Number(doc["total"] ?? 0) / 100,
+    paymentMethod:
+      String(payment["method"] ?? "cash") === "card_terminal"
+        ? "card"
+        : (String(payment["method"] ?? "cash") as ApiPosOrder["paymentMethod"]),
+    status: String(doc["status"] ?? "paid"),
+    createdAt: String(doc["createdAt"] ?? new Date().toISOString()),
+    updatedAt: String(doc["updatedAt"] ?? ""),
+  };
+}
+
 export const adminPos = {
-  createOrder(dto: {
+  async createOrder(dto: {
     storeId: string;
     countryId: string;
     items: { productId: string; qty: number; unitPrice: number }[];
     paymentMethod: "cash" | "bank_transfer" | "card";
     total: number;
   }) {
-    return request<ApiPosOrder>("POST", "/pos/orders", dto);
+    // Map legacy items (productId) onto backend-v2 lines (variantId +
+    // storeProductId), resolving each product's first purchasable variant.
+    const lines = await Promise.all(
+      dto.items.map(async (item) => ({
+        variantId: (await resolveVariantId(dto.storeId, item.productId)) ?? item.productId,
+        storeProductId: item.productId,
+        qty: item.qty,
+      })),
+    );
+    const order = await v2Pos.createOrder({
+      storeId: dto.storeId,
+      countryId: dto.countryId,
+      lines,
+      posPayment: {
+        method: dto.paymentMethod === "card" ? "card_terminal" : dto.paymentMethod,
+        paidAmount: Math.round(dto.total * 100),
+      },
+    });
+    return mapPosOrder(order as unknown as Record<string, unknown>);
   },
   listOrders(params?: { storeId?: string; status?: string }) {
-    const qs = new URLSearchParams();
-    if (params?.storeId) qs.set("storeId", params.storeId);
-    if (params?.status) qs.set("status", params.status);
-    const q = qs.toString();
-    return request<ApiPosOrder[]>("GET", `/pos/orders${q ? `?${q}` : ""}`);
+    return v2Pos
+      .listOrders(params)
+      .then((docs) => (docs as unknown as Record<string, unknown>[]).map(mapPosOrder))
+      .catch(rethrowLegacy);
   },
   getOrder(id: string) {
-    return request<ApiPosOrder>("GET", `/pos/orders/${id}`);
+    return v2Pos
+      .getOrder(id)
+      .then((doc) => mapPosOrder(doc as unknown as Record<string, unknown>))
+      .catch(rethrowLegacy);
   },
 };
 
-// ── Admin: Returns ─────────────────────────────────────────────────────────────
+// â”€â”€ Admin: Returns â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiReturnItem = {
   productId: string;
@@ -1768,34 +2076,76 @@ export type ApiReturn = {
 
 export const adminReturns = {
   list(params?: { storeId?: string; orderId?: string; status?: string }) {
-    const qs = new URLSearchParams();
-    if (params?.storeId) qs.set("storeId", params.storeId);
-    if (params?.orderId) qs.set("orderId", params.orderId);
-    if (params?.status) qs.set("status", params.status);
-    const q = qs.toString();
-    return request<ApiReturn[]>("GET", `/returns${q ? `?${q}` : ""}`);
+    void params?.orderId; // backend-v2 filters by storeId/status only
+    return v2Returns
+      .list({ storeId: params?.storeId, status: params?.status })
+      .then((docs) => docs.map((doc) => withId<ApiReturn>(doc)))
+      .catch(rethrowLegacy);
   },
   get(id: string) {
-    return request<ApiReturn>("GET", `/returns/${id}`);
+    return v2Returns
+      .get(id)
+      .then((doc) => withId<ApiReturn>(doc))
+      .catch(rethrowLegacy);
   },
-  create(dto: { orderId: string; items: ApiReturnItem[]; notes?: string }) {
-    return request<ApiReturn>("POST", "/returns", dto);
+  create(dto: {
+    orderId: string;
+    items: { productId: string; qty: number; reason?: string }[];
+    notes?: string;
+  }) {
+    // Legacy items carry store-product ids; backend-v2 wants order-line
+    // variant ids, which resolve through the cached variant index.
+    const storeId = scopeIds().storeId;
+    return (async () => {
+      const lines = await Promise.all(
+        dto.items.map(async (item) => ({
+          orderLineVariantId:
+            (storeId ? await resolveVariantId(storeId, item.productId) : null) ?? item.productId,
+          qty: item.qty,
+          reason: item.reason ?? "not specified",
+        })),
+      );
+      const doc = await v2Returns.create({
+        orderId: dto.orderId,
+        lines,
+        requestedResolution: "refund",
+        staffNotes: dto.notes ?? null,
+      });
+      return withId<ApiReturn>(doc);
+    })().catch(rethrowLegacy);
   },
   approve(id: string) {
-    return request<ApiReturn>("PATCH", `/returns/${id}/approve`);
+    return v2Returns
+      .approve(id)
+      .then((doc) => withId<ApiReturn>(doc))
+      .catch(rethrowLegacy);
   },
   receive(id: string) {
-    return request<ApiReturn>("PATCH", `/returns/${id}/receive`);
+    return v2Returns
+      .receive(id)
+      .then((doc) => withId<ApiReturn>(doc))
+      .catch(rethrowLegacy);
   },
   inspect(id: string, dto: { items: { productId: string; condition: string }[] }) {
-    return request<ApiReturn>("PATCH", `/returns/${id}/inspect`, dto);
+    const lines = dto.items.map((item) => ({
+      orderLineVariantId: item.productId,
+      conditionOnReceipt: item.condition as "resaleable" | "damaged" | "missing_parts",
+    }));
+    return v2Returns
+      .inspect(id, { lines })
+      .then((doc) => withId<ApiReturn>(doc))
+      .catch(rethrowLegacy);
   },
   resolve(id: string, dto: { resolution: "restock" | "refund" | "exchange"; notes?: string }) {
-    return request<ApiReturn>("PATCH", `/returns/${id}/resolve`, dto);
+    const resolvedAs = dto.resolution === "restock" ? "refund" : dto.resolution;
+    return v2Returns
+      .resolve(id, { resolvedAs, staffNotes: dto.notes ?? null })
+      .then((doc) => withId<ApiReturn>(doc))
+      .catch(rethrowLegacy);
   },
 };
 
-// ── Admin: Transfers ───────────────────────────────────────────────────────────
+// â”€â”€ Admin: Transfers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiTransferItem = {
   productId: string;
@@ -1820,42 +2170,77 @@ export type ApiTransfer = {
 
 export const adminTransfers = {
   list(params?: { fromStoreId?: string; toStoreId?: string; status?: string }) {
-    const qs = new URLSearchParams();
-    if (params?.fromStoreId) qs.set("fromStoreId", params.fromStoreId);
-    if (params?.toStoreId) qs.set("toStoreId", params.toStoreId);
-    if (params?.status) qs.set("status", params.status);
-    const q = qs.toString();
-    return request<ApiTransfer[]>("GET", `/transfers${q ? `?${q}` : ""}`);
+    void params; // backend-v2 lists by storeId/status scope of the caller
+    return v2Transfers
+      .list({ status: params?.status })
+      .then((docs) => docs.map((doc) => withId<ApiTransfer>(doc)))
+      .catch(rethrowLegacy);
   },
   get(id: string) {
-    return request<ApiTransfer>("GET", `/transfers/${id}`);
+    return v2Transfers
+      .get(id)
+      .then((doc) => withId<ApiTransfer>(doc))
+      .catch(rethrowLegacy);
   },
-  create(dto: {
+  async create(dto: {
     fromStoreId: string;
     toStoreId: string;
     items: { productId: string; qty: number }[];
     notes?: string;
   }) {
-    return request<ApiTransfer>("POST", "/transfers", dto);
+    const lines = await Promise.all(
+      dto.items.map(async (item) => ({
+        variantId: (await resolveVariantId(dto.fromStoreId, item.productId)) ?? item.productId,
+        qtyRequested: item.qty,
+      })),
+    );
+    const doc = await v2Transfers.create({
+      fromStoreId: dto.fromStoreId,
+      toStoreId: dto.toStoreId,
+      lines,
+      notes: dto.notes ?? null,
+    });
+    return withId<ApiTransfer>(doc);
   },
   request(id: string) {
-    return request<ApiTransfer>("POST", `/transfers/${id}/request`);
+    return v2Transfers
+      .request(id)
+      .then((doc) => withId<ApiTransfer>(doc))
+      .catch(rethrowLegacy);
   },
   approve(id: string) {
-    return request<ApiTransfer>("POST", `/transfers/${id}/approve`);
+    return v2Transfers
+      .approve(id)
+      .then((doc) => withId<ApiTransfer>(doc))
+      .catch(rethrowLegacy);
   },
   reject(id: string) {
-    return request<ApiTransfer>("POST", `/transfers/${id}/reject`);
+    return v2Transfers
+      .reject(id)
+      .then((doc) => withId<ApiTransfer>(doc))
+      .catch(rethrowLegacy);
   },
   ship(id: string, dto?: { trackingRef?: string }) {
-    return request<ApiTransfer>("POST", `/transfers/${id}/ship`, dto ?? {});
+    return v2Transfers
+      .ship(id, dto ? { lines: [], notes: dto.trackingRef ?? null } : undefined)
+      .then((doc) => withId<ApiTransfer>(doc))
+      .catch(rethrowLegacy);
   },
-  receive(id: string, dto: { items: { productId: string; receivedQty: number }[] }) {
-    return request<ApiTransfer>("POST", `/transfers/${id}/receive`, dto);
+  async receive(id: string, dto: { items: { productId: string; receivedQty: number }[] }) {
+    const storeId = scopeIds().storeId;
+    const lines = await Promise.all(
+      dto.items.map(async (item) => ({
+        variantId:
+          (storeId ? await resolveVariantId(storeId, item.productId) : null) ?? item.productId,
+        qtyReceived: item.receivedQty,
+      })),
+    );
+    const doc = await v2Transfers.receive(id, { lines });
+    return withId<ApiTransfer>(doc);
   },
 };
 
-// ── Admin: Stock Counts ────────────────────────────────────────────────────────
+// â”€â”€ Admin: Stock Counts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiStockCountLine = {
   productId: string;
@@ -1880,14 +2265,16 @@ export type ApiStockCount = {
 
 export const adminStockCounts = {
   list(params?: { storeId?: string; status?: string }) {
-    const qs = new URLSearchParams();
-    if (params?.storeId) qs.set("storeId", params.storeId);
-    if (params?.status) qs.set("status", params.status);
-    const q = qs.toString();
-    return request<ApiStockCount[]>("GET", `/stock-counts${q ? `?${q}` : ""}`);
+    return v2StockCounts
+      .list({ storeId: params?.storeId, status: params?.status })
+      .then((docs) => docs.map((doc) => withId<ApiStockCount>(doc)))
+      .catch(rethrowLegacy);
   },
   get(id: string) {
-    return request<ApiStockCount>("GET", `/stock-counts/${id}`);
+    return v2StockCounts
+      .get(id)
+      .then((doc) => withId<ApiStockCount>(doc))
+      .catch(rethrowLegacy);
   },
   create(dto: {
     storeId: string;
@@ -1895,23 +2282,49 @@ export const adminStockCounts = {
     lines?: { productId: string }[];
     notes?: string;
   }) {
-    return request<ApiStockCount>("POST", "/stock-counts", dto);
+    void dto.lines; // backend-v2 derives count lines from live stock levels
+    return v2StockCounts
+      .create({
+        storeId: dto.storeId,
+        scope: dto.countType === "spot" ? "spot" : "full",
+        notes: dto.notes ?? null,
+      })
+      .then((doc) => withId<ApiStockCount>(doc))
+      .catch(rethrowLegacy);
   },
   start(id: string) {
-    return request<ApiStockCount>("POST", `/stock-counts/${id}/start`);
+    return v2StockCounts
+      .start(id)
+      .then((doc) => withId<ApiStockCount>(doc))
+      .catch(rethrowLegacy);
   },
-  submitLines(id: string, dto: { lines: { productId: string; countedQty: number }[] }) {
-    return request<ApiStockCount>("POST", `/stock-counts/${id}/submit-lines`, dto);
+  async submitLines(id: string, dto: { lines: { productId: string; countedQty: number }[] }) {
+    const storeId = scopeIds().storeId;
+    const entries = await Promise.all(
+      dto.lines.map(async (line) => ({
+        variantId:
+          (storeId ? await resolveVariantId(storeId, line.productId) : null) ?? line.productId,
+        countedQty: line.countedQty,
+      })),
+    );
+    const doc = await v2StockCounts.submitLines(id, entries);
+    return withId<ApiStockCount>(doc);
   },
   submit(id: string) {
-    return request<ApiStockCount>("POST", `/stock-counts/${id}/submit`);
+    return v2StockCounts
+      .submit(id)
+      .then((doc) => withId<ApiStockCount>(doc))
+      .catch(rethrowLegacy);
   },
   approve(id: string) {
-    return request<ApiStockCount>("POST", `/stock-counts/${id}/approve`);
+    return v2StockCounts
+      .approve(id)
+      .then((doc) => withId<ApiStockCount>(doc))
+      .catch(rethrowLegacy);
   },
 };
 
-// ── Admin: Reports ─────────────────────────────────────────────────────────────
+// â”€â”€ Admin: Reports â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export type ApiReportRun = {
   _id: string;
@@ -1940,12 +2353,27 @@ export const adminReports = {
     dateFrom: string;
     dateTo: string;
   }) {
-    return request<ApiReportRun>("POST", "/reports", dto);
+    return v2Reports
+      .request(dto as never)
+      .then((doc) => withId<ApiReportRun>(doc))
+      .catch(rethrowLegacy);
   },
   list() {
-    return request<ApiReportRun[]>("GET", "/reports");
+    return v2Reports
+      .list()
+      .then((docs) => docs.map((doc) => withId<ApiReportRun>(doc)))
+      .catch(rethrowLegacy);
   },
   get(id: string) {
-    return request<ApiReportRun>("GET", `/reports/${id}`);
+    return v2Reports
+      .list()
+      .then((docs) => {
+        const match = (docs as unknown as { _id?: string; id?: string }[]).find(
+          (doc) => String(doc._id ?? doc.id ?? "") === id,
+        );
+        if (!match) throw new ApiError(404, "Report run not found.");
+        return withId<ApiReportRun>(match);
+      })
+      .catch(rethrowLegacy);
   },
 };
