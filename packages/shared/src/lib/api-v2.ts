@@ -785,14 +785,15 @@ export const adminCatalogue = {
       context: "admin",
     });
   },
-  uploadSignature() {
+  uploadSignature(folder?: string) {
+    const q = folder ? `?folder=${encodeURIComponent(folder)}` : "";
     return request<{
       apiKey: string;
       cloudName: string;
       timestamp: number;
       signature: string;
       folder: string;
-    }>("POST", "/media/upload-signature", undefined, { context: "admin" });
+    }>(`POST`, `/media/upload-signature${q}`, undefined, { context: "admin" });
   },
   upsertSizeChart(dto: Record<string, unknown>) {
     return request<OrgDoc>("PUT", "/size-charts", dto, { context: "admin" });
@@ -801,13 +802,18 @@ export const adminCatalogue = {
 
 export const media = {
   async upload(file: File, folder = "labiafrica/products"): Promise<string> {
-    const sign = await adminCatalogue.uploadSignature();
+    // Pass the folder to uploadSignature so the backend includes it in the
+    // HMAC — Cloudinary requires every posted param to appear in the signature.
+    const sign = await adminCatalogue.uploadSignature(folder);
     const form = new FormData();
     form.append("file", file);
     form.append("api_key", sign.apiKey);
     form.append("timestamp", String(sign.timestamp));
     form.append("signature", sign.signature);
-    form.append("folder", sign.folder ?? folder);
+    form.append("folder", sign.folder);
+    if ((sign as unknown as { uploadPreset?: string }).uploadPreset) {
+      form.append("upload_preset", (sign as unknown as { uploadPreset: string }).uploadPreset);
+    }
     const res = await fetch(`https://api.cloudinary.com/v1_1/${sign.cloudName}/image/upload`, {
       method: "POST",
       body: form,
