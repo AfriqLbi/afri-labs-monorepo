@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin — Shipping
  *
  * Three tabs:
@@ -183,6 +183,7 @@ function ZonesTab() {
       </div>
     );
 
+  const list: ApiShippingZone[] = zones ?? [];
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -218,7 +219,7 @@ function ZonesTab() {
       )}
 
       {/* Zone rows */}
-      {list.map((z) => {
+      {list.map((z: ApiShippingZone) => {
         const isOpen = expanded === z._id;
         const hasRates =
           z.rates.length > 0 || z.flatFeeNgn != null || z.freeOverNgn != null || z.estimateRange;
@@ -311,20 +312,22 @@ function ZonesTab() {
                       Weight Bands
                     </p>
                     <div className="space-y-1">
-                      {z.rates.map((r, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center gap-6 text-xs"
-                          style={{ fontFamily: "'Montserrat', sans-serif" }}
-                        >
-                          <span className="text-muted-foreground w-36">
-                            {r.minGrams.toLocaleString()}g – {r.maxGrams.toLocaleString()}g
-                          </span>
-                          <span className="text-primary font-semibold">
-                            {formatPrice(r.feeNgn / 100)}
-                          </span>
-                        </div>
-                      ))}
+                      {z.rates.map(
+                        (r: { minGrams: number; maxGrams: number; feeNgn: number }, i: number) => (
+                          <div
+                            key={i}
+                            className="flex items-center gap-6 text-xs"
+                            style={{ fontFamily: "'Montserrat', sans-serif" }}
+                          >
+                            <span className="text-muted-foreground w-36">
+                              {r.minGrams.toLocaleString()}g – {r.maxGrams.toLocaleString()}g
+                            </span>
+                            <span className="text-primary font-semibold">
+                              {formatPrice(r.feeNgn / 100)}
+                            </span>
+                          </div>
+                        ),
+                      )}
                     </div>
                   </div>
                 )}
