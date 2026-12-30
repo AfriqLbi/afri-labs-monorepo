@@ -1,8 +1,7 @@
 ﻿import { useRef, useState } from "react";
 import {
   Plus, Pencil, Trash2, X, Upload, ImageIcon,
-  Eye, EyeOff, GripVertical,
-} from "lucide-react";
+  Eye, EyeOff, GripVertical,, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -15,6 +14,14 @@ import {
 import { adminMedia } from "@labi/shared/lib/api.ts";
 import type { ApiLookbookItem } from "@labi/shared/lib/api.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 
 // ── Form state ─────────────────────────────────────────────────────────────────
 
@@ -276,7 +283,7 @@ export default function AdminLookbookPage() {
   const [dragIdx,   setDragIdx]   = useState<number | null>(null);
   const [overIdx,   setOverIdx]   = useState<number | null>(null);
 
-  const { data: items = [], isLoading } = useAdminLookbook();
+  const { data: items = [], isLoading, isError } = useAdminLookbook();
   const deleteMut  = useAdminDeleteLookbookItem();
   const reorderMut = useAdminReorderLookbook();
   const toggleMut  = useAdminUpdateLookbookItem();
@@ -349,6 +356,11 @@ export default function AdminLookbookPage() {
           <div className="flex items-center gap-3 py-16 text-muted-foreground">
             <Spinner className="size-5" />
             <span className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>Loading…</span>
+          </div>
+        ) : isError ? (
+          <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+            <AlertTriangle size={28} className="text-destructive" />
+            <span className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>Could not load lookbook items.</span>
           </div>
         ) : items.length === 0 ? (
           <div className="py-20 text-center space-y-4">

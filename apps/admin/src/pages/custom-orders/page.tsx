@@ -6,8 +6,7 @@ import {
   Scissors,
   Package,
   CheckCircle,
-  Truck,
-} from "lucide-react";
+  Truck,, AlertTriangle } from "lucide-react";
 import {
   useAdminCustomOrders,
   useAdminSetCustomOrderQuote,
@@ -19,6 +18,14 @@ import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { toast } from "sonner";
 import type { ApiCustomOrder } from "@labi/shared/lib/api.ts";
 import { useOrderProductionHistory } from "@labi/shared/hooks/use-api.ts";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -90,7 +97,7 @@ export default function AdminCustomOrdersPage() {
   const [quoteForm, setQuoteForm] = useState({ price: "", date: "", note: "" });
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const { data, isLoading } = useAdminCustomOrders({
+  const { data, isLoading, isError } = useAdminCustomOrders({
     status: status || undefined,
     page,
     limit: 20,
@@ -200,13 +207,16 @@ export default function AdminCustomOrdersPage() {
             Loading…
           </span>
         </div>
+      ) : isError ? (
+        <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+          <AlertTriangle size={28} className="text-destructive" />
+          <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>Could not load custom orders.</p>
+        </div>
       ) : orders.length === 0 ? (
-        <p
-          className="text-muted-foreground text-sm py-12"
-          style={{ fontFamily: "'Montserrat', sans-serif" }}
-        >
-          No custom orders found.
-        </p>
+        <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+          <Scissors size={28} />
+          <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>No custom orders found.</p>
+        </div>
       ) : (
         <>
           <div className="bg-card border border-border divide-y divide-border">

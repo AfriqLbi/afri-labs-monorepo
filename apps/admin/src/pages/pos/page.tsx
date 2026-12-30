@@ -3,7 +3,7 @@
  * Product search → cart → payment → POST /pos/orders
  */
 import { useState } from "react";
-import { Search, Plus, Minus, Trash2, ShoppingCart, ChevronDown, Printer, Mail } from "lucide-react";
+import { Search, Plus, Minus, Trash2, ShoppingCart, ChevronDown, Printer, Mail, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import {
   useAdminProducts,
@@ -14,6 +14,14 @@ import {
 import type { ApiProduct, ApiPosOrder } from "@labi/shared/lib/api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;

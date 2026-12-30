@@ -7,6 +7,8 @@ import {
   Tag,
   Search,
   X,
+  Package,
+  AlertTriangle,
 } from "lucide-react";
 import {
   useAdminProducts,
@@ -16,6 +18,14 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 import { ApiErrorBoundary } from "@/components/ApiErrorBoundary.tsx";
 import { toast } from "sonner";
 import type { ApiProduct } from "@labi/shared/lib/api.ts";
@@ -42,9 +52,7 @@ export default function AdminProductsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [editingStock, setEditingStock] = useState<Record<string, string>>({});
   const [modalOpen, setModalOpen] = useState(false);
-  const [editProduct, setEditProduct] = useState<ApiProduct | undefined>(
-    undefined,
-  );
+  const [editProduct, setEditProduct] = useState<ApiProduct | undefined>(undefined);
 
   // Debounce search input → search query (300ms)
   useEffect(() => {
@@ -55,7 +63,7 @@ export default function AdminProductsPage() {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const { data, isLoading } = useAdminProducts({
+  const { data, isLoading, isError } = useAdminProducts({
     q: searchQuery || undefined,
     status,
     page,
@@ -95,21 +103,16 @@ export default function AdminProductsPage() {
             return n;
           });
         },
-        onError: (e: unknown) =>
-          toast.error((e as Error).message ?? "Could not update stock"),
+        onError: (e: unknown) => toast.error((e as Error).message ?? "Could not update stock"),
       },
     );
   };
 
   const handleArchive = (p: ApiProduct) => {
-    if (
-      !window.confirm(`Archive "${p.title}"? It will be hidden from the store.`)
-    )
-      return;
+    if (!window.confirm(`Archive "${p.title}"? It will be hidden from the store.`)) return;
     deleteMut.mutate(p._id, {
       onSuccess: () => toast.success("Product archived"),
-      onError: (e: unknown) =>
-        toast.error((e as Error).message ?? "Could not archive"),
+      onError: (e: unknown) => toast.error((e as Error).message ?? "Could not archive"),
     });
   };
 
@@ -117,8 +120,7 @@ export default function AdminProductsPage() {
     toggleTagMut.mutate(
       { id: p._id, tag },
       {
-        onError: (e: unknown) =>
-          toast.error((e as Error).message ?? "Tag update failed"),
+        onError: (e: unknown) => toast.error((e as Error).message ?? "Tag update failed"),
       },
     );
   };
@@ -194,8 +196,16 @@ export default function AdminProductsPage() {
           {/* Table */}
           {isLoading ? (
             <AdminTableSkeleton rows={8} cols={5} />
+          ) : isError ? (
+            <div className="flex items-center gap-3 py-12 text-destructive">
+              <AlertTriangle className="size-5" />
+              <span className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+                Could not load products — is the backend running?
+              </span>
+            </div>
           ) : products.length === 0 ? (
             <div className="py-20 text-center space-y-4">
+              <Package className="size-10 text-muted-foreground mx-auto" />
               <p
                 className="text-3xl font-light text-muted-foreground"
                 style={{ fontFamily: "'Cormorant Garamond', serif" }}
@@ -212,204 +222,184 @@ export default function AdminProductsPage() {
             </div>
           ) : (
             <>
-              <div className="bg-card border border-border divide-y divide-border">
-                {/* Table header */}
-                <div className="px-5 py-3 hidden md:grid grid-cols-[2fr_1fr_1fr_1fr_auto] gap-4 items-center">
-                  {[
-                    "Product",
-                    "Price / Stock",
-                    "Tags",
-                    "Status",
-                    "Actions",
-                  ].map((h) => (
-                    <span
-                      key={h}
-                      className="text-[9px] tracking-[0.2em] uppercase text-muted-foreground"
-                      style={{ fontFamily: "'Montserrat', sans-serif" }}
-                    >
-                      {h}
-                    </span>
-                  ))}
-                </div>
-
-                {products.map((p: ApiProduct) => {
-                  const available = p.stock - p.reserved;
-                  const stockVal = editingStock[p._id] ?? String(p.stock);
-                  const isEditing = p._id in editingStock;
-
-                  return (
-                    <div
-                      key={p._id}
-                      className="px-5 py-4 grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_1fr_auto] gap-4 items-start md:items-center"
-                    >
-                      {/* Product info */}
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-12 h-14 shrink-0 overflow-hidden bg-muted border border-border">
-                          {p.images[0] && (
-                            <img
-                              src={p.images[0]}
-                              alt={p.title}
-                              className="w-full h-full object-cover"
-                            />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p
-                            className="text-sm font-light text-foreground truncate"
-                            style={{
-                              fontFamily: "'Cormorant Garamond', serif",
-                            }}
-                          >
-                            {p.title}
-                          </p>
-                          <p
-                            className="text-[10px] text-muted-foreground uppercase tracking-wide mt-0.5"
-                            style={{ fontFamily: "'Montserrat', sans-serif" }}
-                          >
-                            {p.sku}
-                          </p>
-                          {(p.categories ?? []).length > 0 && (
-                            <p
-                              className="text-[10px] text-muted-foreground/60 mt-0.5"
-                              style={{ fontFamily: "'Montserrat', sans-serif" }}
-                            >
-                              {p.categories.map((c) => c.name).join(" · ")}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Price + inline stock editor */}
-                      <div className="space-y-2">
-                        <p
-                          className="text-sm text-foreground"
+              <div className="bg-card border border-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      {["Product", "Price / Stock", "Tags", "Status", "Actions"].map((h) => (
+                        <TableHead
+                          key={h}
+                          className="text-[9px] tracking-[0.2em] uppercase"
                           style={{ fontFamily: "'Montserrat', sans-serif" }}
                         >
-                          {formatPrice(p.price ?? 0)}
-                        </p>
-                        {p.compareAtPrice != null && (
-                          <p
-                            className="text-xs line-through text-muted-foreground"
-                            style={{ fontFamily: "'Montserrat', sans-serif" }}
-                          >
-                            {formatPrice(p.compareAtPrice)}
-                          </p>
-                        )}
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min={0}
-                            value={stockVal}
-                            onChange={(e) =>
-                              setEditingStock((prev) => ({
-                                ...prev,
-                                [p._id]: e.target.value,
-                              }))
-                            }
-                            className="checkout-input py-1 text-xs w-20 text-right"
-                          />
-                          <span
-                            className={`text-[9px] ${
-                              available <= 0
-                                ? "text-destructive"
-                                : available <= 5
-                                  ? "text-yellow-400"
-                                  : "text-emerald-400"
-                            }`}
-                            style={{ fontFamily: "'Montserrat', sans-serif" }}
-                          >
-                            {available <= 0 ? "OOS" : `${available} avail`}
-                          </span>
-                          <button
-                            onClick={() => handleStockSave(p._id)}
-                            disabled={!isEditing || setStockMut.isPending}
-                            className="text-[9px] tracking-[0.15em] uppercase text-primary hover:underline underline-offset-2 disabled:opacity-30 cursor-pointer"
-                            style={{ fontFamily: "'Montserrat', sans-serif" }}
-                          >
-                            Save
-                          </button>
-                        </div>
-                      </div>
+                          {h}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {products.map((p: ApiProduct) => {
+                      const available = p.stock - p.reserved;
+                      const stockVal = editingStock[p._id] ?? String(p.stock);
+                      const isEditing = p._id in editingStock;
 
-                      {/* Tag pills */}
-                      <div className="flex flex-wrap gap-1">
-                        {TAGS.map((tag) => {
-                          const active = p.tags?.includes(tag.id);
-                          return (
-                            <button
-                              key={tag.id}
-                              type="button"
-                              title={`Toggle "${tag.label}" tag`}
-                              onClick={() => handleToggleTag(p, tag.id)}
-                              disabled={toggleTagMut.isPending}
-                              className={`flex items-center gap-1 px-2 py-0.5 text-[9px] tracking-[0.1em] uppercase border transition-all cursor-pointer disabled:opacity-50 ${
-                                active
-                                  ? "bg-primary text-primary-foreground border-primary"
-                                  : "border-border text-muted-foreground hover:border-primary hover:text-primary"
-                              }`}
+                      return (
+                        <TableRow key={p._id}>
+                          <TableCell className="py-4">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-10 h-12 shrink-0 overflow-hidden bg-muted border border-border">
+                                {p.images[0] && (
+                                  <img
+                                    src={p.images[0]}
+                                    alt={p.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p
+                                  className="text-sm font-light text-foreground truncate"
+                                  style={{ fontFamily: "'Cormorant Garamond', serif" }}
+                                >
+                                  {p.title}
+                                </p>
+                                <p
+                                  className="text-[10px] text-muted-foreground uppercase tracking-wide mt-0.5"
+                                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                                >
+                                  {p.sku}
+                                </p>
+                                {(p.categories ?? []).length > 0 && (
+                                  <p
+                                    className="text-[10px] text-muted-foreground/60 mt-0.5"
+                                    style={{ fontFamily: "'Montserrat', sans-serif" }}
+                                  >
+                                    {p.categories.map((c) => c.name).join(" · ")}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="space-y-1.5">
+                              <p
+                                className="text-sm text-foreground"
+                                style={{ fontFamily: "'Montserrat', sans-serif" }}
+                              >
+                                {formatPrice(p.price ?? 0)}
+                              </p>
+                              {p.compareAtPrice != null && (
+                                <p
+                                  className="text-xs line-through text-muted-foreground"
+                                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                                >
+                                  {formatPrice(p.compareAtPrice)}
+                                </p>
+                              )}
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={stockVal}
+                                  onChange={(e) =>
+                                    setEditingStock((prev) => ({
+                                      ...prev,
+                                      [p._id]: e.target.value,
+                                    }))
+                                  }
+                                  className="checkout-input py-1 text-xs w-20 text-right"
+                                />
+                                <span
+                                  className={`text-[9px] ${available <= 0 ? "text-destructive" : available <= 5 ? "text-yellow-400" : "text-emerald-400"}`}
+                                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                                >
+                                  {available <= 0 ? "OOS" : `${available} avail`}
+                                </span>
+                                <button
+                                  onClick={() => handleStockSave(p._id)}
+                                  disabled={!isEditing || setStockMut.isPending}
+                                  className="text-[9px] tracking-[0.15em] uppercase text-primary hover:underline underline-offset-2 disabled:opacity-30 cursor-pointer"
+                                  style={{ fontFamily: "'Montserrat', sans-serif" }}
+                                >
+                                  Save
+                                </button>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-1">
+                              {TAGS.map((tag) => {
+                                const active = p.tags?.includes(tag.id);
+                                return (
+                                  <button
+                                    key={tag.id}
+                                    type="button"
+                                    title={`Toggle "${tag.label}" tag`}
+                                    onClick={() => handleToggleTag(p, tag.id)}
+                                    disabled={toggleTagMut.isPending}
+                                    className={`flex items-center gap-1 px-2 py-0.5 text-[9px] tracking-[0.1em] uppercase border transition-all cursor-pointer disabled:opacity-50 ${active ? "bg-primary text-primary-foreground border-primary" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}
+                                    style={{ fontFamily: "'Montserrat', sans-serif" }}
+                                  >
+                                    <Tag size={9} />
+                                    {tag.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span
+                              className={`text-[9px] tracking-[0.1em] uppercase px-2 py-1 w-fit ${STATUS_COLORS[p.status] ?? ""}`}
                               style={{ fontFamily: "'Montserrat', sans-serif" }}
                             >
-                              <Tag size={9} />
-                              {tag.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Status badge */}
-                      <span
-                        className={`text-[9px] tracking-[0.1em] uppercase px-2 py-1 w-fit ${
-                          STATUS_COLORS[p.status] ?? ""
-                        }`}
-                        style={{ fontFamily: "'Montserrat', sans-serif" }}
-                      >
-                        {p.status}
-                      </span>
-
-                      {/* Action buttons */}
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => openEdit(p)}
-                          title="Edit product"
-                          className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        {p.status !== "archived" && (
-                          <button
-                            onClick={() => handleArchive(p)}
-                            title="Archive product"
-                            disabled={deleteMut.isPending}
-                            className="text-muted-foreground hover:text-destructive transition-colors cursor-pointer disabled:opacity-40"
-                          >
-                            <Archive size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                              {p.status}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              <button
+                                onClick={() => openEdit(p)}
+                                title="Edit product"
+                                className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              {p.status !== "archived" && (
+                                <button
+                                  onClick={() => handleArchive(p)}
+                                  title="Archive product"
+                                  disabled={deleteMut.isPending}
+                                  className="text-muted-foreground hover:text-destructive transition-colors cursor-pointer disabled:opacity-40"
+                                >
+                                  <Archive size={14} />
+                                </button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               </div>
 
               {/* Pagination */}
               {data && data.pages > 1 && (
                 <div className="flex gap-2 justify-center pt-2">
-                  {Array.from({ length: data.pages }, (_, i) => i + 1).map(
-                    (p) => (
-                      <button
-                        key={p}
-                        onClick={() => setPage(p)}
-                        className={`w-9 h-9 text-xs border transition-all cursor-pointer ${
-                          p === page
-                            ? "bg-primary text-primary-foreground border-primary"
-                            : "border-border text-muted-foreground hover:border-primary"
-                        }`}
-                        style={{ fontFamily: "'Montserrat', sans-serif" }}
-                      >
-                        {p}
-                      </button>
-                    ),
-                  )}
+                  {Array.from({ length: data.pages }, (_, i) => i + 1).map((p) => (
+                    <button
+                      key={p}
+                      onClick={() => setPage(p)}
+                      className={`w-9 h-9 text-xs border transition-all cursor-pointer ${
+                        p === page
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "border-border text-muted-foreground hover:border-primary"
+                      }`}
+                      style={{ fontFamily: "'Montserrat', sans-serif" }}
+                    >
+                      {p}
+                    </button>
+                  ))}
                 </div>
               )}
             </>

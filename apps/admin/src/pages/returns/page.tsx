@@ -3,7 +3,7 @@
  * List returns and manage their lifecycle (approve → receive → inspect → resolve).
  */
 import { useState } from "react";
-import { ChevronDown, X, Check, Package, RotateCcw } from "lucide-react";
+import { ChevronDown, X, Check, Package, RotateCcw, RotateCw, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import {
   useAdminReturns,
@@ -14,6 +14,14 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiReturn } from "@labi/shared/lib/api.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
@@ -49,12 +57,8 @@ function fmtDate(iso: string) {
 export default function AdminReturnsPage() {
   const [status, setStatus] = useState("");
   const [selected, setSelected] = useState<ApiReturn | null>(null);
-  const [inspectConditions, setInspectConditions] = useState<
-    Record<string, string>
-  >({});
-  const [resolution, setResolution] = useState<
-    "restock" | "refund" | "exchange"
-  >("refund");
+  const [inspectConditions, setInspectConditions] = useState<Record<string, string>>({});
+  const [resolution, setResolution] = useState<"restock" | "refund" | "exchange">("refund");
 
   const {
     data: returns,
@@ -75,8 +79,7 @@ export default function AdminReturnsPage() {
         toast.success("Return approved");
         setSelected(null);
       },
-      onError: (e: unknown) =>
-        toast.error(e instanceof Error ? e.message : "Error"),
+      onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
     });
   };
 
@@ -86,8 +89,7 @@ export default function AdminReturnsPage() {
         toast.success("Items received");
         setSelected(null);
       },
-      onError: (e: unknown) =>
-        toast.error(e instanceof Error ? e.message : "Error"),
+      onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
     });
   };
 
@@ -105,8 +107,7 @@ export default function AdminReturnsPage() {
           toast.success("Inspection recorded");
           setSelected(null);
         },
-        onError: (e: unknown) =>
-          toast.error(e instanceof Error ? e.message : "Error"),
+        onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
       },
     );
   };
@@ -119,17 +120,13 @@ export default function AdminReturnsPage() {
           toast.success("Return resolved");
           setSelected(null);
         },
-        onError: (e: unknown) =>
-          toast.error(e instanceof Error ? e.message : "Error"),
+        onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
       },
     );
   };
 
   const isMutating =
-    approve.isPending ||
-    receive.isPending ||
-    inspect.isPending ||
-    resolve.isPending;
+    approve.isPending || receive.isPending || inspect.isPending || resolve.isPending;
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -166,59 +163,99 @@ export default function AdminReturnsPage() {
           </span>
         </div>
       ) : isError ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>
-          Could not load returns.
-        </p>
+        <div className="flex items-center gap-3 py-12 text-destructive">
+          <AlertTriangle className="size-5" />
+          <span className="text-sm" style={FONT_SANS}>
+            Could not load returns.
+          </span>
+        </div>
       ) : !returns?.length ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>
-          No returns found.
-        </p>
+        <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
+          <RotateCw className="size-10 text-muted-foreground" />
+          <p className="text-2xl font-light text-muted-foreground" style={FONT_SERIF}>
+            No returns found
+          </p>
+          <p className="text-sm text-muted-foreground" style={FONT_SANS}>
+            Try a different status filter.
+          </p>
+        </div>
       ) : (
-        <div className="bg-card border border-border divide-y divide-border">
-          {returns.map((r) => (
-            <div
-              key={r._id}
-              className="px-5 py-4 flex items-center justify-between gap-4 flex-wrap"
-            >
-              <div>
-                <div className="flex items-center gap-3 mb-1">
-                  <p
-                    className="text-sm font-semibold text-foreground"
-                    style={FONT_SANS}
-                  >
-                    {r._id.slice(-8).toUpperCase()}
-                  </p>
-                  <span
-                    className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 border font-semibold ${STATUS_COLORS[r.status] ?? ""}`}
-                    style={FONT_SANS}
-                  >
-                    {r.status}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground" style={FONT_SANS}>
-                  Order: {r.orderId.slice(-8).toUpperCase()} · {r.items.length}{" "}
-                  item{r.items.length !== 1 ? "s" : ""} · {fmtDate(r.createdAt)}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelected(r)}
-                className="text-xs tracking-[0.1em] uppercase text-muted-foreground hover:text-primary transition-colors cursor-pointer underline underline-offset-2"
-                style={FONT_SANS}
-              >
-                View →
-              </button>
-            </div>
-          ))}
+        <div className="bg-card border border-border">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Return ID
+                </TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Order
+                </TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Items
+                </TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Date
+                </TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Status
+                </TableHead>
+                <TableHead
+                  className="text-[9px] tracking-[0.2em] uppercase"
+                  style={FONT_SANS}
+                ></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {returns.map((r) => (
+                <TableRow key={r._id}>
+                  <TableCell className="py-4">
+                    <p className="text-sm font-semibold text-foreground" style={FONT_SANS}>
+                      {r._id.slice(-8).toUpperCase()}
+                    </p>
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {r.orderId.slice(-8).toUpperCase()}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {r.items.length} item{r.items.length !== 1 ? "s" : ""}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {fmtDate(r.createdAt)}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span
+                      className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 border font-semibold ${STATUS_COLORS[r.status] ?? ""}`}
+                      style={FONT_SANS}
+                    >
+                      {r.status}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <button
+                      onClick={() => setSelected(r)}
+                      className="text-xs tracking-[0.1em] uppercase text-muted-foreground hover:text-primary transition-colors cursor-pointer underline underline-offset-2"
+                      style={FONT_SANS}
+                    >
+                      View →
+                    </button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
 
       {/* Detail dialog */}
       {selected && (
         <>
-          <div
-            className="fixed inset-0 bg-black/60 z-40"
-            onClick={() => setSelected(null)}
-          />
+          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setSelected(null)} />
           <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-lg bg-background border border-border z-50 overflow-y-auto max-h-[90vh] p-6 space-y-5">
             <div className="flex items-start justify-between">
               <div>
@@ -228,10 +265,7 @@ export default function AdminReturnsPage() {
                 >
                   Return Detail
                 </p>
-                <h2
-                  className="text-xl font-light text-foreground"
-                  style={FONT_SERIF}
-                >
+                <h2 className="text-xl font-light text-foreground" style={FONT_SERIF}>
                   {selected._id.slice(-8).toUpperCase()}
                 </h2>
               </div>
@@ -252,18 +286,12 @@ export default function AdminReturnsPage() {
                 Items
               </p>
               {selected.items.map((item, i) => (
-                <div
-                  key={i}
-                  className="px-4 py-3 flex items-center justify-between gap-3"
-                >
+                <div key={i} className="px-4 py-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs text-foreground" style={FONT_SANS}>
                       {item.title ?? item.productId.slice(-8)}
                     </p>
-                    <p
-                      className="text-[10px] text-muted-foreground"
-                      style={FONT_SANS}
-                    >
+                    <p className="text-[10px] text-muted-foreground" style={FONT_SANS}>
                       Qty: {item.qty} · {item.reason ?? "No reason given"}
                     </p>
                   </div>
@@ -306,9 +334,7 @@ export default function AdminReturnsPage() {
                 <div className="relative">
                   <select
                     value={resolution}
-                    onChange={(e) =>
-                      setResolution(e.target.value as typeof resolution)
-                    }
+                    onChange={(e) => setResolution(e.target.value as typeof resolution)}
                     className="checkout-input text-xs appearance-none pr-8 w-full"
                   >
                     <option value="restock">Restock</option>

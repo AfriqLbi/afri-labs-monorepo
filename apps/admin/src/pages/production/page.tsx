@@ -2,7 +2,7 @@
  * Admin Production Queue — catalog orders + custom orders at each stage.
  */
 import { useState } from "react";
-import { Scissors, Package, CheckCircle, Truck, Tag } from "lucide-react";
+import { Scissors, Package, CheckCircle, Truck, Tag, AlertTriangle } from "lucide-react";
 import {
   useAdminUpdateProductionStage,
   useAdminUpdateCustomOrderProductionStage,
@@ -17,6 +17,14 @@ import {
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { toast } from "sonner";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 
 type Stage = "cutting" | "sewing" | "quality_check" | "ready" | "delivered";
 

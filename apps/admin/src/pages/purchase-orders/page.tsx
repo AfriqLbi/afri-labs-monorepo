@@ -1,10 +1,9 @@
 /**
  * Admin — Purchase Orders
  * List, create and receive stock purchase orders.
- * Visible to: super_admin, country_manager, store_manager
  */
 import { useState } from "react";
-import { Plus, ChevronDown, PackageCheck, X } from "lucide-react";
+import { Plus, ChevronDown, PackageCheck, X, AlertTriangle, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import {
   useAdminPurchaseOrders,
@@ -14,6 +13,14 @@ import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
@@ -38,15 +45,21 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(iso).toLocaleDateString("en-NG", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 export default function AdminPurchaseOrdersPage() {
   const { canManageInventory } = useRbac();
   const [statusFilter, setStatusFilter] = useState("");
-  const { data: pos, isLoading, isError } = useAdminPurchaseOrders(
-    statusFilter ? { status: statusFilter } : undefined,
-  );
+  const {
+    data: pos,
+    isLoading,
+    isError,
+  } = useAdminPurchaseOrders(statusFilter ? { status: statusFilter } : undefined);
   const action = useAdminPurchaseOrderAction();
 
   const handleCancel = (id: string) => {
@@ -70,7 +83,12 @@ export default function AdminPurchaseOrdersPage() {
         action={
           <div className="flex items-center gap-3">
             <div className="relative">
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="checkout-input appearance-none pr-8 text-xs w-44" style={FONT_SANS}>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="checkout-input appearance-none pr-8 text-xs w-44"
+                style={FONT_SANS}
+              >
                 <option value="">All Status</option>
                 <option value="draft">Draft</option>
                 <option value="submitted">Submitted</option>
@@ -78,54 +96,106 @@ export default function AdminPurchaseOrdersPage() {
                 <option value="received">Received</option>
                 <option value="cancelled">Cancelled</option>
               </select>
-              <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <ChevronDown
+                size={12}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+              />
             </div>
           </div>
         }
       />
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground"><Spinner className="size-5" /><span className="text-sm" style={FONT_SANS}>Loading…</span></div>
+        <div className="flex items-center gap-3 py-12 text-muted-foreground">
+          <Spinner className="size-5" />
+          <span className="text-sm" style={FONT_SANS}>
+            Loading…
+          </span>
+        </div>
       ) : isError ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>Could not load purchase orders.</p>
+        <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+          <AlertTriangle size={28} className="text-destructive" />
+          <p className="text-sm" style={FONT_SANS}>
+            Could not load purchase orders.
+          </p>
+        </div>
       ) : list.length === 0 ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>No purchase orders found.</p>
+        <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+          <ShoppingBag size={28} />
+          <p className="text-sm" style={FONT_SANS}>
+            No purchase orders yet.
+          </p>
+        </div>
       ) : (
-        <div className="bg-card border border-border divide-y divide-border">
-          {list.map((po) => {
-            const id = po._id ?? "";
-            return (
-              <div key={id} className="px-5 py-4 flex items-start justify-between gap-4 flex-wrap">
-                <div>
-                  <div className="flex items-center gap-3 mb-1">
-                    <p className="text-sm font-light text-foreground" style={FONT_SERIF}>{po.reference ?? id.slice(-8)}</p>
-                    <span className={`text-[9px] tracking-[0.1em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[po.status ?? "draft"] ?? ""}`} style={FONT_SANS}>{po.status?.replace(/_/g, " ")}</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground" style={FONT_SANS}>{po.createdAt ? fmtDate(po.createdAt) : "—"}</p>
-                </div>
-                <div className="flex items-center gap-4">
-                  {po.total != null && <p className="text-sm font-semibold text-primary" style={FONT_SANS}>{formatPrice(po.total)}</p>}
-                  {canManageInventory && po.status === "submitted" && (
-                    <button
-                      onClick={() => action.mutate({ action: "receive", id, lines: [] }, {
-                        onSuccess: () => toast.success("PO received"),
-                        onError: (e: unknown) => toast.error((e as Error).message ?? "Failed"),
-                      })}
-                      className="flex items-center gap-1.5 text-[10px] tracking-[0.1em] uppercase text-emerald-400 hover:underline cursor-pointer"
-                      style={FONT_SANS}
-                    >
-                      <PackageCheck size={11} /> Receive
-                    </button>
-                  )}
-                  {canManageInventory && ["draft", "submitted"].includes(po.status ?? "") && (
-                    <button onClick={() => handleCancel(id)} className="flex items-center gap-1.5 text-[10px] tracking-[0.1em] uppercase text-muted-foreground hover:text-destructive transition-colors cursor-pointer" style={FONT_SANS}>
-                      <X size={11} /> Cancel
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+        <div className="bg-card border border-border rounded overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead style={FONT_SANS}>Reference</TableHead>
+                <TableHead style={FONT_SANS}>Status</TableHead>
+                <TableHead style={FONT_SANS}>Total</TableHead>
+                <TableHead style={FONT_SANS}>Date</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map((po) => {
+                const id = po._id ?? "";
+                return (
+                  <TableRow key={id}>
+                    <TableCell style={FONT_SERIF} className="text-sm">
+                      {po.reference ?? id.slice(-8)}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={`text-[9px] tracking-[0.1em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[po.status ?? "draft"] ?? ""}`}
+                        style={FONT_SANS}
+                      >
+                        {po.status?.replace(/_/g, " ")}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-sm font-semibold text-primary" style={FONT_SANS}>
+                      {po.total != null ? formatPrice(po.total) : "—"}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {po.createdAt ? fmtDate(po.createdAt) : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        {canManageInventory && po.status === "submitted" && (
+                          <button
+                            onClick={() =>
+                              action.mutate(
+                                { action: "receive", id, lines: [] },
+                                {
+                                  onSuccess: () => toast.success("PO received"),
+                                  onError: (e: unknown) =>
+                                    toast.error((e as Error).message ?? "Failed"),
+                                },
+                              )
+                            }
+                            className="flex items-center gap-1 text-[10px] uppercase text-emerald-400 hover:underline cursor-pointer"
+                            style={FONT_SANS}
+                          >
+                            <PackageCheck size={11} /> Receive
+                          </button>
+                        )}
+                        {canManageInventory && ["draft", "submitted"].includes(po.status ?? "") && (
+                          <button
+                            onClick={() => handleCancel(id)}
+                            className="flex items-center gap-1 text-[10px] uppercase text-muted-foreground hover:text-destructive cursor-pointer"
+                            style={FONT_SANS}
+                          >
+                            <X size={11} /> Cancel
+                          </button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         </div>
       )}
     </div>

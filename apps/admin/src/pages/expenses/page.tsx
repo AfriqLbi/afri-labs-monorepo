@@ -1,10 +1,8 @@
 /**
  * Admin — Expenses
- * List, submit and approve staff expense claims.
- * Visible to: super_admin, finance
  */
 import { useState } from "react";
-import { Plus, ChevronDown, Check, X } from "lucide-react";
+import { Plus, ChevronDown, Check, X, AlertTriangle, Receipt } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { useAdminExpenses } from "@labi/shared/hooks/use-api-v2.ts";
@@ -14,6 +12,14 @@ import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
@@ -25,7 +31,6 @@ type ExpenseDoc = {
   currency?: string;
   status?: string;
   createdAt?: string;
-  storeId?: string;
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -82,6 +87,7 @@ export default function AdminExpensesPage() {
       });
       toast.success("Expense created");
       setPanelOpen(false);
+      setForm({ description: "", amountMinorUnits: "", currency: "NGN", storeId: "" });
       void qc.invalidateQueries({ queryKey: ["v2-admin-expenses"] });
     } catch (err: unknown) {
       toast.error((err as Error).message ?? "Could not create expense");
@@ -100,7 +106,7 @@ export default function AdminExpensesPage() {
         action={
           <button
             onClick={() => setPanelOpen(true)}
-            className="flex items-center gap-2 bg-primary text-primary-foreground px-5 py-2.5 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer"
+            className="flex items-center gap-2 bg-primary text-primary-foreground px-5 py-2.5 text-xs tracking-[0.15em] uppercase font-semibold cursor-pointer"
             style={FONT_SANS}
           >
             <Plus size={13} /> New Expense
@@ -116,70 +122,89 @@ export default function AdminExpensesPage() {
           </span>
         </div>
       ) : isError ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>
-          Could not load expenses.
-        </p>
+        <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+          <AlertTriangle size={28} className="text-destructive" />
+          <p className="text-sm" style={FONT_SANS}>
+            Could not load expenses.
+          </p>
+        </div>
       ) : list.length === 0 ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>
-          No expenses found.
-        </p>
+        <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+          <Receipt size={28} />
+          <p className="text-sm" style={FONT_SANS}>
+            No expenses logged yet.
+          </p>
+        </div>
       ) : (
-        <div className="bg-card border border-border divide-y divide-border">
-          {list.map((ex) => {
-            const id = ex._id ?? "";
-            return (
-              <div key={id} className="px-5 py-4 flex items-start justify-between gap-4 flex-wrap">
-                <div>
-                  <p className="text-sm font-light text-foreground" style={FONT_SERIF}>
-                    {ex.description}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5" style={FONT_SANS}>
-                    {ex.createdAt ? fmtDate(ex.createdAt) : "—"}
-                  </p>
-                </div>
-                <div className="flex items-center gap-4">
-                  <p className="text-sm font-semibold text-primary" style={FONT_SANS}>
-                    {formatPrice(ex.amountMinorUnits ?? 0)}
-                  </p>
-                  <span
-                    className={`text-[9px] tracking-[0.1em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[ex.status ?? "draft"] ?? ""}`}
-                    style={FONT_SANS}
-                  >
-                    {ex.status}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {ex.status === "draft" && (
-                      <button
-                        onClick={() => handleAction(id, "submit")}
-                        className="text-[10px] tracking-[0.1em] uppercase text-blue-400 hover:underline cursor-pointer"
+        <div className="bg-card border border-border rounded overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead style={FONT_SANS}>Description</TableHead>
+                <TableHead style={FONT_SANS}>Amount</TableHead>
+                <TableHead style={FONT_SANS}>Status</TableHead>
+                <TableHead style={FONT_SANS}>Date</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map((ex) => {
+                const id = ex._id ?? "";
+                return (
+                  <TableRow key={id}>
+                    <TableCell style={FONT_SERIF} className="text-sm">
+                      {ex.description}
+                    </TableCell>
+                    <TableCell className="text-sm font-semibold text-primary" style={FONT_SANS}>
+                      {formatPrice(ex.amountMinorUnits ?? 0)}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={`text-[9px] tracking-[0.1em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[ex.status ?? "draft"] ?? ""}`}
                         style={FONT_SANS}
                       >
-                        Submit
-                      </button>
-                    )}
-                    {canManageFinance && ex.status === "submitted" && (
-                      <>
-                        <button
-                          onClick={() => handleAction(id, "approve")}
-                          className="flex items-center gap-1 text-[10px] tracking-[0.1em] uppercase text-emerald-400 hover:underline cursor-pointer"
-                          style={FONT_SANS}
-                        >
-                          <Check size={10} /> Approve
-                        </button>
-                        <button
-                          onClick={() => handleAction(id, "reject")}
-                          className="flex items-center gap-1 text-[10px] tracking-[0.1em] uppercase text-destructive hover:underline cursor-pointer"
-                          style={FONT_SANS}
-                        >
-                          <X size={10} /> Reject
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                        {ex.status}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {ex.createdAt ? fmtDate(ex.createdAt) : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        {ex.status === "draft" && (
+                          <button
+                            onClick={() => handleAction(id, "submit")}
+                            className="text-[10px] uppercase text-blue-400 hover:underline cursor-pointer"
+                            style={FONT_SANS}
+                          >
+                            Submit
+                          </button>
+                        )}
+                        {canManageFinance && ex.status === "submitted" && (
+                          <>
+                            <button
+                              onClick={() => handleAction(id, "approve")}
+                              className="flex items-center gap-1 text-[10px] uppercase text-emerald-400 hover:underline cursor-pointer"
+                              style={FONT_SANS}
+                            >
+                              <Check size={10} /> Approve
+                            </button>
+                            <button
+                              onClick={() => handleAction(id, "reject")}
+                              className="flex items-center gap-1 text-[10px] uppercase text-destructive hover:underline cursor-pointer"
+                              style={FONT_SANS}
+                            >
+                              <X size={10} /> Reject
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         </div>
       )}
 
@@ -274,7 +299,7 @@ export default function AdminExpensesPage() {
                     <button
                       type="submit"
                       disabled={saving}
-                      className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
+                      className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
                       {saving ? <Spinner className="size-4" /> : null} Log Expense
@@ -282,7 +307,7 @@ export default function AdminExpensesPage() {
                     <button
                       type="button"
                       onClick={() => setPanelOpen(false)}
-                      className="px-6 py-3 border border-border text-xs tracking-[0.15em] uppercase text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                      className="px-6 py-3 border border-border text-xs uppercase text-muted-foreground cursor-pointer"
                       style={FONT_SANS}
                     >
                       Cancel

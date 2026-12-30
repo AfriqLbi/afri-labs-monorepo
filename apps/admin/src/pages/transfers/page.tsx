@@ -3,7 +3,7 @@
  * Create and manage inter-store stock transfers.
  */
 import { useState } from "react";
-import { Plus, ChevronDown, ArrowRightLeft, X, Search } from "lucide-react";
+import { Plus, ChevronDown, ArrowRightLeft, X, Search, AlertTriangle } from "lucide-react";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
@@ -20,6 +20,14 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiTransfer } from "@labi/shared/lib/api.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
@@ -99,9 +107,7 @@ export default function AdminTransfersPage() {
       setItems((prev) => prev.filter((i) => i.productId !== productId));
       return;
     }
-    setItems((prev) =>
-      prev.map((i) => (i.productId === productId ? { ...i, qty } : i)),
-    );
+    setItems((prev) => prev.map((i) => (i.productId === productId ? { ...i, qty } : i)));
   };
 
   const handleCreate = (e: React.FormEvent) => {
@@ -127,8 +133,7 @@ export default function AdminTransfersPage() {
           setModalOpen(false);
           resetForm();
         },
-        onError: (e: unknown) =>
-          toast.error(e instanceof Error ? e.message : "Error"),
+        onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
       },
     );
   };
@@ -149,14 +154,12 @@ export default function AdminTransfersPage() {
     if (action === "approve") {
       approveTransfer.mutate(id, {
         onSuccess: () => toast.success("Transfer approved"),
-        onError: (e: unknown) =>
-          toast.error(e instanceof Error ? e.message : "Error"),
+        onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
       });
     } else if (action === "reject") {
       rejectTransfer.mutate(id, {
         onSuccess: () => toast.success("Transfer rejected"),
-        onError: (e: unknown) =>
-          toast.error(e instanceof Error ? e.message : "Error"),
+        onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
       });
     } else if (action === "ship") {
       shipTransfer.mutate(
@@ -167,8 +170,7 @@ export default function AdminTransfersPage() {
             setShipTarget(null);
             setTrackingRef("");
           },
-          onError: (e: unknown) =>
-            toast.error(e instanceof Error ? e.message : "Error"),
+          onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
         },
       );
     } else if (action === "receive" && extra) {
@@ -186,8 +188,7 @@ export default function AdminTransfersPage() {
             setReceiveTarget(null);
             setReceivedQtys({});
           },
-          onError: (e: unknown) =>
-            toast.error(e instanceof Error ? e.message : "Error"),
+          onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
         },
       );
     }
@@ -204,16 +205,10 @@ export default function AdminTransfersPage() {
     <div className="p-8 space-y-6">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <p
-            className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1"
-            style={FONT_SANS}
-          >
+          <p className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1" style={FONT_SANS}>
             Admin
           </p>
-          <h1
-            className="text-3xl font-light text-foreground"
-            style={FONT_SERIF}
-          >
+          <h1 className="text-3xl font-light text-foreground" style={FONT_SERIF}>
             Transfers
           </h1>
         </div>
@@ -253,103 +248,102 @@ export default function AdminTransfersPage() {
           </span>
         </div>
       ) : isError ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>
-          Could not load transfers.
-        </p>
+        <div className="flex items-center gap-3 py-12 text-destructive">
+          <AlertTriangle className="size-5" />
+          <span className="text-sm" style={FONT_SANS}>Could not load transfers.</span>
+        </div>
       ) : !transfers?.length ? (
-        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>
+        <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
+          <ArrowRightLeft className="size-10 text-muted-foreground" />
+          <p className="text-2xl font-light text-muted-foreground" style={FONT_SERIF}>No transfers found</p>
+          <p className="text-sm text-muted-foreground" style={FONT_SANS}>Create a transfer to move stock between stores.</p>
+        </div>
+      ) : (
+        <div className="bg-card border border-border">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Transfer ID</TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Route</TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Items</TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Date</TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Status</TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {transfers.map((t) => (
+                <TableRow key={t._id}>
+                  <TableCell className="py-4">
+                    <p className="text-sm font-semibold text-foreground" style={FONT_SANS}>{t._id.slice(-8).toUpperCase()}</p>
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-xs text-muted-foreground" style={FONT_SANS}>{t.fromStoreName ?? t.fromStoreId.slice(-6)} → {t.toStoreName ?? t.toStoreId.slice(-6)}</span>
+                  </TableCell>
+                  <TableCell><span className="text-xs text-muted-foreground" style={FONT_SANS}>{t.items.length}</span></TableCell>
+                  <TableCell><span className="text-xs text-muted-foreground" style={FONT_SANS}>{fmtDate(t.createdAt)}</span></TableCell>
+                  <TableCell><span className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[t.status] ?? ""}`} style={FONT_SANS}>{t.status}</span></TableCell>
+                  <TableCell>
+                    <div className="flex gap-2 flex-wrap">
+                      {t.status === "requested" && (<>
+                        <button onClick={() => handleAction("approve", t._id)} disabled={isMutating} className="text-xs border border-emerald-500/40 text-emerald-400 px-2.5 py-1 hover:bg-emerald-500/10 cursor-pointer disabled:opacity-50" style={FONT_SANS}>Approve</button>
+                        <button onClick={() => handleAction("reject", t._id)} disabled={isMutating} className="text-xs border border-destructive/40 text-destructive px-2.5 py-1 hover:bg-destructive/10 cursor-pointer disabled:opacity-50" style={FONT_SANS}>Reject</button>
+                      </>)}
+                      {t.status === "approved" && (<button onClick={() => setShipTarget(t._id)} className="text-xs border border-primary/40 text-primary px-2.5 py-1 hover:bg-primary/10 cursor-pointer" style={FONT_SANS}>Ship</button>)}
+                      {t.status === "shipped" && (<button onClick={() => { setReceiveTarget(t); setReceivedQtys(Object.fromEntries(t.items.map((i) => [i.productId, i.qty]))); }} className="text-xs border border-primary/40 text-primary px-2.5 py-1 hover:bg-primary/10 cursor-pointer" style={FONT_SANS}>Receive</button>)}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>t-muted-foreground text-sm py-12" style={FONT_SANS}>
           No transfers found.
         </p>
       ) : (
-        <div className="bg-card border border-border divide-y divide-border">
-          {transfers.map((t) => (
-            <div key={t._id} className="px-5 py-4 space-y-2">
-              <div className="flex items-start justify-between gap-4 flex-wrap">
-                <div>
-                  <div className="flex items-center gap-3 mb-1">
-                    <p
-                      className="text-sm font-semibold text-foreground"
-                      style={FONT_SANS}
-                    >
-                      {t._id.slice(-8).toUpperCase()}
-                    </p>
-                    <span
-                      className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[t.status] ?? ""}`}
-                      style={FONT_SANS}
-                    >
-                      {t.status}
+        <div className="bg-card border border-border rounded overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead style={FONT_SANS}>Reference</TableHead>
+                <TableHead style={FONT_SANS}>Route</TableHead>
+                <TableHead style={FONT_SANS}>Items</TableHead>
+                <TableHead style={FONT_SANS}>Status</TableHead>
+                <TableHead style={FONT_SANS}>Date</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {transfers.map((t) => (
+                <TableRow key={t._id}>
+                  <TableCell className="font-mono text-xs" style={FONT_SANS}>{t._id.slice(-8).toUpperCase()}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>
+                    <span className="inline-flex items-center gap-1">
+                      <ArrowRightLeft size={10} />
+                      {t.fromStoreName ?? t.fromStoreId.slice(-6)} → {t.toStoreName ?? t.toStoreId.slice(-6)}
                     </span>
-                  </div>
-                  <p
-                    className="text-xs text-muted-foreground"
-                    style={FONT_SANS}
-                  >
-                    <ArrowRightLeft size={10} className="inline mr-1" />
-                    {t.fromStoreName ?? t.fromStoreId.slice(-6)} →{" "}
-                    {t.toStoreName ?? t.toStoreId.slice(-6)} · {t.items.length}{" "}
-                    items · {fmtDate(t.createdAt)}
-                  </p>
-                </div>
-                <div className="flex gap-2 flex-wrap">
-                  {t.status === "requested" && (
-                    <>
-                      <button
-                        onClick={() => handleAction("approve", t._id)}
-                        disabled={isMutating}
-                        className="text-xs border border-emerald-500/40 text-emerald-400 px-3 py-1.5 hover:bg-emerald-500/10 cursor-pointer disabled:opacity-50"
-                        style={FONT_SANS}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        onClick={() => handleAction("reject", t._id)}
-                        disabled={isMutating}
-                        className="text-xs border border-destructive/40 text-destructive px-3 py-1.5 hover:bg-destructive/10 cursor-pointer disabled:opacity-50"
-                        style={FONT_SANS}
-                      >
-                        Reject
-                      </button>
-                    </>
-                  )}
-                  {t.status === "approved" && (
-                    <button
-                      onClick={() => setShipTarget(t._id)}
-                      className="text-xs border border-primary/40 text-primary px-3 py-1.5 hover:bg-primary/10 cursor-pointer"
-                      style={FONT_SANS}
-                    >
-                      Ship
-                    </button>
-                  )}
-                  {t.status === "shipped" && (
-                    <button
-                      onClick={() => {
-                        setReceiveTarget(t);
-                        setReceivedQtys(
-                          Object.fromEntries(
-                            t.items.map((i) => [i.productId, i.qty]),
-                          ),
-                        );
-                      }}
-                      className="text-xs border border-primary/40 text-primary px-3 py-1.5 hover:bg-primary/10 cursor-pointer"
-                      style={FONT_SANS}
-                    >
-                      Receive
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>{t.items.length}</TableCell>
+                  <TableCell><span className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[t.status] ?? ""}`} style={FONT_SANS}>{t.status}</span></TableCell>
+                  <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>{fmtDate(t.createdAt)}</TableCell>
+                  <TableCell>
+                    <div className="flex gap-2 flex-wrap">
+                      {t.status === "requested" && (<><button onClick={() => handleAction("approve", t._id)} disabled={isMutating} className="text-xs border border-emerald-500/40 text-emerald-400 px-2.5 py-1 cursor-pointer disabled:opacity-50" style={FONT_SANS}>Approve</button><button onClick={() => handleAction("reject", t._id)} disabled={isMutating} className="text-xs border border-destructive/40 text-destructive px-2.5 py-1 cursor-pointer disabled:opacity-50" style={FONT_SANS}>Reject</button></>)}
+                      {t.status === "approved" && <button onClick={() => setShipTarget(t._id)} className="text-xs border border-primary/40 text-primary px-2.5 py-1 cursor-pointer" style={FONT_SANS}>Ship</button>}
+                      {t.status === "shipped" && <button onClick={() => { setReceiveTarget(t); setReceivedQtys(Object.fromEntries(t.items.map((i) => [i.productId, i.qty]))); }} className="text-xs border border-primary/40 text-primary px-2.5 py-1 cursor-pointer" style={FONT_SANS}>Receive</button>}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
 
       {/* Ship dialog */}
       {shipTarget && (
         <>
-          <div
-            className="fixed inset-0 bg-black/60 z-40"
-            onClick={() => setShipTarget(null)}
-          />
+          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setShipTarget(null)} />
           <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-sm bg-background border border-border z-50 p-6 space-y-4">
             <h3 className="text-lg font-light" style={FONT_SERIF}>
               Ship Transfer
@@ -368,11 +362,7 @@ export default function AdminTransfersPage() {
                 className="flex-1 bg-primary text-primary-foreground py-2.5 text-xs tracking-[0.1em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                 style={FONT_SANS}
               >
-                {isMutating ? (
-                  <Spinner className="size-4 mx-auto" />
-                ) : (
-                  "Confirm Ship"
-                )}
+                {isMutating ? <Spinner className="size-4 mx-auto" /> : "Confirm Ship"}
               </button>
               <button
                 onClick={() => setShipTarget(null)}
@@ -389,31 +379,19 @@ export default function AdminTransfersPage() {
       {/* Receive dialog */}
       {receiveTarget && (
         <>
-          <div
-            className="fixed inset-0 bg-black/60 z-40"
-            onClick={() => setReceiveTarget(null)}
-          />
+          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setReceiveTarget(null)} />
           <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-sm bg-background border border-border z-50 p-6 space-y-4 max-h-[80vh] overflow-y-auto">
             <h3 className="text-lg font-light" style={FONT_SERIF}>
               Receive Transfer
             </h3>
             <div className="space-y-3">
               {receiveTarget.items.map((item) => (
-                <div
-                  key={item.productId}
-                  className="flex items-center justify-between gap-3"
-                >
-                  <span
-                    className="text-xs text-foreground flex-1"
-                    style={FONT_SANS}
-                  >
+                <div key={item.productId} className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-foreground flex-1" style={FONT_SANS}>
                     {item.title ?? item.productId.slice(-8)}
                   </span>
                   <div className="flex items-center gap-2">
-                    <span
-                      className="text-[10px] text-muted-foreground"
-                      style={FONT_SANS}
-                    >
+                    <span className="text-[10px] text-muted-foreground" style={FONT_SANS}>
                       Expected: {item.qty}
                     </span>
                     <input
@@ -434,18 +412,12 @@ export default function AdminTransfersPage() {
             </div>
             <div className="flex gap-3">
               <button
-                onClick={() =>
-                  handleAction("receive", receiveTarget._id, receiveTarget)
-                }
+                onClick={() => handleAction("receive", receiveTarget._id, receiveTarget)}
                 disabled={isMutating}
                 className="flex-1 bg-primary text-primary-foreground py-2.5 text-xs tracking-[0.1em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                 style={FONT_SANS}
               >
-                {isMutating ? (
-                  <Spinner className="size-4 mx-auto" />
-                ) : (
-                  "Confirm Receipt"
-                )}
+                {isMutating ? <Spinner className="size-4 mx-auto" /> : "Confirm Receipt"}
               </button>
               <button
                 onClick={() => setReceiveTarget(null)}
@@ -624,19 +596,14 @@ export default function AdminTransfersPage() {
                             min={1}
                             value={item.qty}
                             onChange={(e) =>
-                              updateItemQty(
-                                item.productId,
-                                parseInt(e.target.value, 10) || 1,
-                              )
+                              updateItemQty(item.productId, parseInt(e.target.value, 10) || 1)
                             }
                             className="checkout-input w-16 text-xs py-1"
                           />
                           <button
                             type="button"
                             onClick={() =>
-                              setItems((p) =>
-                                p.filter((i) => i.productId !== item.productId),
-                              )
+                              setItems((p) => p.filter((i) => i.productId !== item.productId))
                             }
                             className="text-muted-foreground hover:text-destructive cursor-pointer"
                           >
@@ -669,9 +636,7 @@ export default function AdminTransfersPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {createTransfer.isPending ? (
-                        <Spinner className="size-4" />
-                      ) : null}
+                      {createTransfer.isPending ? <Spinner className="size-4" /> : null}
                       Create Transfer
                     </button>
                     <button

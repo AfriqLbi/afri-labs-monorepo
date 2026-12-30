@@ -2,7 +2,7 @@
  * Admin — Reports
  * Request async CSV report runs; poll until complete; download.
  */
-import { ChevronDown, FileBarChart, Download, RefreshCw } from "lucide-react";
+import { ChevronDown, FileBarChart, Download, RefreshCw, AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -13,6 +13,14 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiReportRun } from "@labi/shared/lib/api.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
@@ -35,7 +43,9 @@ const STATUS_COLORS: Record<string, string> = {
 
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-NG", {
-    day: "numeric", month: "short", year: "numeric",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
   });
 }
 
@@ -61,7 +71,7 @@ export default function AdminReportsPage() {
   const handleRequest = (e: React.FormEvent) => {
     e.preventDefault();
     const scopeId = getScopeId();
-    if ((scopeType !== "company") && !scopeId) {
+    if (scopeType !== "company" && !scopeId) {
       toast.error("Select a scope (country or store)");
       return;
     }
@@ -73,7 +83,8 @@ export default function AdminReportsPage() {
       { reportType, scopeType, scopeId: scopeId || "company", dateFrom, dateTo },
       {
         onSuccess: () => toast.success("Report queued — it will appear below shortly"),
-        onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Failed to request report"),
+        onError: (e: unknown) =>
+          toast.error(e instanceof Error ? e.message : "Failed to request report"),
       },
     );
   };
@@ -82,8 +93,12 @@ export default function AdminReportsPage() {
     <div className="p-8 space-y-10">
       {/* Header */}
       <div>
-        <p className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1" style={FONT_SANS}>Admin</p>
-        <h1 className="text-3xl font-light text-foreground" style={FONT_SERIF}>Reports</h1>
+        <p className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1" style={FONT_SANS}>
+          Admin
+        </p>
+        <h1 className="text-3xl font-light text-foreground" style={FONT_SERIF}>
+          Reports
+        </h1>
         <p className="text-xs text-muted-foreground mt-1" style={FONT_SANS}>
           Reports are generated asynchronously. Status updates every 10 s automatically.
         </p>
@@ -91,45 +106,95 @@ export default function AdminReportsPage() {
 
       {/* Request form */}
       <div className="bg-card border border-border p-6">
-        <p className="text-[10px] tracking-[0.3em] uppercase text-primary mb-5 font-semibold" style={FONT_SANS}>
+        <p
+          className="text-[10px] tracking-[0.3em] uppercase text-primary mb-5 font-semibold"
+          style={FONT_SANS}
+        >
           Request New Report
         </p>
         <form onSubmit={handleRequest} className="space-y-5">
           <div className="grid sm:grid-cols-2 gap-4">
             {/* Report type */}
             <div>
-              <label className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5" style={FONT_SANS}>Report Type</label>
+              <label
+                className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                style={FONT_SANS}
+              >
+                Report Type
+              </label>
               <div className="relative">
-                <select value={reportType} onChange={(e) => setReportType(e.target.value as typeof reportType)} className="checkout-input w-full text-sm appearance-none pr-8">
-                  {REPORT_TYPES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                <select
+                  value={reportType}
+                  onChange={(e) => setReportType(e.target.value as typeof reportType)}
+                  className="checkout-input w-full text-sm appearance-none pr-8"
+                >
+                  {REPORT_TYPES.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
                 </select>
-                <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <ChevronDown
+                  size={12}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                />
               </div>
             </div>
 
             {/* Scope type */}
             <div>
-              <label className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5" style={FONT_SANS}>Scope</label>
+              <label
+                className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                style={FONT_SANS}
+              >
+                Scope
+              </label>
               <div className="relative">
-                <select value={scopeType} onChange={(e) => setScopeType(e.target.value as typeof scopeType)} className="checkout-input w-full text-sm appearance-none pr-8">
+                <select
+                  value={scopeType}
+                  onChange={(e) => setScopeType(e.target.value as typeof scopeType)}
+                  className="checkout-input w-full text-sm appearance-none pr-8"
+                >
                   <option value="country">Country</option>
                   <option value="store">Store</option>
                   <option value="company">Company (all)</option>
                 </select>
-                <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                <ChevronDown
+                  size={12}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                />
               </div>
             </div>
 
             {/* Country selector (always shown unless company scope) */}
             {scopeType !== "company" && (
               <div>
-                <label className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5" style={FONT_SANS}>Country</label>
+                <label
+                  className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                  style={FONT_SANS}
+                >
+                  Country
+                </label>
                 <div className="relative">
-                  <select value={countryId} onChange={(e) => { setCountryId(e.target.value); setStoreId(""); }} className="checkout-input w-full text-sm appearance-none pr-8">
+                  <select
+                    value={countryId}
+                    onChange={(e) => {
+                      setCountryId(e.target.value);
+                      setStoreId("");
+                    }}
+                    className="checkout-input w-full text-sm appearance-none pr-8"
+                  >
                     <option value="">Select country…</option>
-                    {countries?.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+                    {countries?.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.name}
+                      </option>
+                    ))}
                   </select>
-                  <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                  />
                 </div>
               </div>
             )}
@@ -137,27 +202,66 @@ export default function AdminReportsPage() {
             {/* Store selector */}
             {scopeType === "store" && (
               <div>
-                <label className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5" style={FONT_SANS}>Store</label>
+                <label
+                  className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                  style={FONT_SANS}
+                >
+                  Store
+                </label>
                 <div className="relative">
-                  <select value={storeId} onChange={(e) => setStoreId(e.target.value)} disabled={!countryId} className="checkout-input w-full text-sm appearance-none pr-8 disabled:opacity-50">
+                  <select
+                    value={storeId}
+                    onChange={(e) => setStoreId(e.target.value)}
+                    disabled={!countryId}
+                    className="checkout-input w-full text-sm appearance-none pr-8 disabled:opacity-50"
+                  >
                     <option value="">Select store…</option>
-                    {stores?.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
+                    {stores?.map((s) => (
+                      <option key={s._id} value={s._id}>
+                        {s.name}
+                      </option>
+                    ))}
                   </select>
-                  <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                  <ChevronDown
+                    size={12}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                  />
                 </div>
               </div>
             )}
 
             {/* Date from */}
             <div>
-              <label className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5" style={FONT_SANS}>Date From</label>
-              <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="checkout-input w-full text-sm" required />
+              <label
+                className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                style={FONT_SANS}
+              >
+                Date From
+              </label>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="checkout-input w-full text-sm"
+                required
+              />
             </div>
 
             {/* Date to */}
             <div>
-              <label className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5" style={FONT_SANS}>Date To</label>
-              <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="checkout-input w-full text-sm" required />
+              <label
+                className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                style={FONT_SANS}
+              >
+                Date To
+              </label>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="checkout-input w-full text-sm"
+                required
+              />
             </div>
           </div>
 
@@ -176,7 +280,10 @@ export default function AdminReportsPage() {
       {/* Report runs list */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <p className="text-[10px] tracking-[0.3em] uppercase text-primary font-semibold" style={FONT_SANS}>
+          <p
+            className="text-[10px] tracking-[0.3em] uppercase text-primary font-semibold"
+            style={FONT_SANS}
+          >
             Report Runs
           </p>
           <button
@@ -191,48 +298,75 @@ export default function AdminReportsPage() {
         {runsLoading ? (
           <div className="flex items-center gap-3 text-muted-foreground">
             <Spinner className="size-5" />
-            <span className="text-sm" style={FONT_SANS}>Loading…</span>
+            <span className="text-sm" style={FONT_SANS}>
+              Loading…
+            </span>
           </div>
         ) : !runs?.length ? (
-          <p className="text-muted-foreground text-sm py-6" style={FONT_SANS}>No reports yet. Request one above.</p>
+          <p className="text-muted-foreground text-sm py-6" style={FONT_SANS}>
+            No reports yet. Request one above.
+          </p>
         ) : (
-          <div className="bg-card border border-border divide-y divide-border">
-            {runs.map((run) => (
-              <div key={run._id} className="px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
-                <div>
-                  <div className="flex items-center gap-3 mb-1">
-                    <p className="text-sm font-semibold text-foreground" style={FONT_SANS}>
-                      {REPORT_TYPES.find((r) => r.value === run.reportType)?.label ?? run.reportType}
-                    </p>
-                    <span
-                      className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[run.status] ?? ""}`}
-                      style={FONT_SANS}
-                    >
-                      {run.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground" style={FONT_SANS}>
-                    {run.scopeType} · {fmtDate(run.dateFrom)} – {fmtDate(run.dateTo)} · Requested {fmtDate(run.createdAt)}
-                  </p>
-                </div>
-                {run.status === "complete" && run.downloadUrl && (
-                  <a
-                    href={run.downloadUrl}
-                    download
-                    className="flex items-center gap-1.5 border border-primary/40 text-primary px-3 py-1.5 text-xs tracking-[0.1em] uppercase hover:bg-primary/10 cursor-pointer"
-                    style={FONT_SANS}
-                  >
-                    <Download size={11} /> Download CSV
-                  </a>
-                )}
-                {run.status === "failed" && (
-                  <span className="text-xs text-destructive" style={FONT_SANS}>{run.errorMessage ?? "Failed"}</span>
-                )}
-                {(run.status === "queued" || run.status === "running") && (
-                  <Spinner className="size-4 text-primary" />
-                )}
-              </div>
-            ))}
+          <div className="bg-card border border-border rounded overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead style={FONT_SANS}>Report Type</TableHead>
+                  <TableHead style={FONT_SANS}>Scope</TableHead>
+                  <TableHead style={FONT_SANS}>Period</TableHead>
+                  <TableHead style={FONT_SANS}>Status</TableHead>
+                  <TableHead style={FONT_SANS}>Requested</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {runs.map((run) => (
+                  <TableRow key={run._id}>
+                    <TableCell className="text-sm font-semibold" style={FONT_SANS}>
+                      {REPORT_TYPES.find((r) => r.value === run.reportType)?.label ??
+                        run.reportType}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {run.scopeType}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {fmtDate(run.dateFrom)} – {fmtDate(run.dateTo)}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[run.status] ?? ""}`}
+                        style={FONT_SANS}
+                      >
+                        {run.status}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {fmtDate(run.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      {run.status === "complete" && run.downloadUrl && (
+                        <a
+                          href={run.downloadUrl}
+                          download
+                          className="flex items-center gap-1.5 border border-primary/40 text-primary px-3 py-1.5 text-xs uppercase cursor-pointer"
+                          style={FONT_SANS}
+                        >
+                          <Download size={11} /> Download CSV
+                        </a>
+                      )}
+                      {run.status === "failed" && (
+                        <span className="text-xs text-destructive" style={FONT_SANS}>
+                          {run.errorMessage ?? "Failed"}
+                        </span>
+                      )}
+                      {(run.status === "queued" || run.status === "running") && (
+                        <Spinner className="size-4 text-primary" />
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </div>
         )}
       </div>

@@ -1,10 +1,10 @@
-/**
- * Admin — Loyalty
+﻿/**
+ * Admin â€” Loyalty
  * Manage earn rules, look up customer loyalty accounts, and manually credit/debit store credit.
  * Visible to: super_admin, country_manager, store_manager
  */
 import { useState } from "react";
-import { Search, Plus, ChevronDown } from "lucide-react";
+import { Search, Plus, ChevronDown, AlertTriangle, Star } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -14,11 +14,27 @@ import {
 } from "@labi/shared/hooks/use-api-v2.ts";
 import { loyalty as loyaltyApi } from "@labi/shared/lib/api-v2.ts";
 import { useQueryClient } from "@tanstack/react-query";
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import {
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
   Tabs,
   TabsContent,
   TabsList,
@@ -42,7 +58,7 @@ type LoyaltyAccountDoc = {
   lifetimePoints?: number;
 };
 
-// ── Earn Rules Tab ─────────────────────────────────────────────────────────────
+// â”€â”€ Earn Rules Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function EarnRulesTab() {
   const { isRegionalManager } = useRbac();
@@ -86,20 +102,27 @@ function EarnRulesTab() {
       {isLoading ? (
         <div className="flex items-center gap-3 py-8 text-muted-foreground"><Spinner className="size-5" /><span className="text-sm" style={FONT_SANS}>Loading…</span></div>
       ) : list.length === 0 ? (
-        <p className="text-muted-foreground text-sm py-8" style={FONT_SANS}>No earn rules configured yet.</p>
+        <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground"><Star size={28} /><p className="text-sm" style={FONT_SANS}>No earn rules configured yet.</p></div>
       ) : (
-        <div className="bg-card border border-border divide-y divide-border">
-          {list.map((r) => (
-            <div key={r._id ?? ""} className="px-5 py-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm text-foreground" style={FONT_SANS}>{r.event?.replace(/_/g, " ")}</p>
-                <p className="text-[10px] text-muted-foreground mt-0.5" style={FONT_SANS}>{r.pointsPerUnit} pts per unit</p>
-              </div>
-              <span className={`text-[9px] tracking-[0.1em] uppercase px-2 py-0.5 font-semibold ${r.isActive ? "text-emerald-400 bg-emerald-400/10" : "text-muted-foreground bg-muted/60"}`} style={FONT_SANS}>
-                {r.isActive ? "Active" : "Inactive"}
-              </span>
-            </div>
-          ))}
+        <div className="bg-card border border-border rounded overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead style={FONT_SANS}>Event</TableHead>
+                <TableHead style={FONT_SANS}>Points per Unit</TableHead>
+                <TableHead style={FONT_SANS}>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list.map((r) => (
+                <TableRow key={r._id ?? ""}>
+                  <TableCell className="text-sm" style={FONT_SANS}>{r.event?.replace(/_/g, " ")}</TableCell>
+                  <TableCell className="text-xs font-semibold text-primary" style={FONT_SANS}>{r.pointsPerUnit} pts</TableCell>
+                  <TableCell><span className={`text-[9px] tracking-[0.1em] uppercase px-2 py-0.5 font-semibold ${r.isActive ? "text-emerald-400 bg-emerald-400/10" : "text-muted-foreground bg-muted/60"}`} style={FONT_SANS}>{r.isActive ? "Active" : "Inactive"}</span></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
 
@@ -127,7 +150,7 @@ function EarnRulesTab() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5" style={FONT_SANS}>Points Per Unit (e.g. per ₦100 spent)</label>
+                    <label className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5" style={FONT_SANS}>Points Per Unit (e.g. per â‚¦100 spent)</label>
                     <input type="number" required min={1} value={form.pointsPerUnit} onChange={(e) => setForm((p) => ({ ...p, pointsPerUnit: e.target.value }))} placeholder="10" className="checkout-input w-full text-sm" />
                   </div>
                   <div className="flex gap-3 pt-2">
@@ -146,7 +169,7 @@ function EarnRulesTab() {
   );
 }
 
-// ── Customer Lookup Tab ────────────────────────────────────────────────────────
+// â”€â”€ Customer Lookup Tab â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function CustomerLookupTab() {
   const [customerId, setCustomerId] = useState("");
@@ -177,7 +200,7 @@ function CustomerLookupTab() {
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && setSearchId(customerId.trim())}
-            placeholder="Customer ID…"
+            placeholder="Customer IDâ€¦"
             className="checkout-input pl-9 w-full text-xs"
             style={FONT_SANS}
           />
@@ -191,7 +214,7 @@ function CustomerLookupTab() {
         </button>
       </div>
 
-      {isLoading && <div className="flex items-center gap-3 py-8 text-muted-foreground"><Spinner className="size-5" /><span className="text-sm" style={FONT_SANS}>Loading…</span></div>}
+      {isLoading && <div className="flex items-center gap-3 py-8 text-muted-foreground"><Spinner className="size-5" /><span className="text-sm" style={FONT_SANS}>Loadingâ€¦</span></div>}
 
       {acc && (
         <div className="bg-card border border-border p-6 space-y-4">
@@ -218,7 +241,7 @@ function CustomerLookupTab() {
   );
 }
 
-// ── Page ───────────────────────────────────────────────────────────────────────
+// â”€â”€ Page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export default function AdminLoyaltyPage() {
   return (

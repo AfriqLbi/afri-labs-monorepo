@@ -21,8 +21,7 @@ import {
   Save,
   X,
   Truck,
-  Search,
-} from "lucide-react";
+  Search,, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import {
   useAdminShippingZones,
@@ -40,6 +39,14 @@ import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import type {
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from "@labi/shared/components/ui/table.tsx";
   ApiShippingZone,
   ApiOrder,
   ApiShippingSettings,
@@ -130,7 +137,7 @@ function emptyZone(): ApiShippingZone {
 }
 
 function ZonesTab() {
-  const { data: zones, isLoading } = useAdminShippingZones();
+  const { data: zones, isLoading, isError: zonesError } = useAdminShippingZones();
   const createMut = useAdminCreateShippingZone();
   const updateMut = useAdminUpdateShippingZone();
   const deleteMut = useAdminDeleteShippingZone();
@@ -175,7 +182,12 @@ function ZonesTab() {
   };
 
   if (isLoading) return <AdminTableSkeleton />;
-  const list = zones ?? [];
+  if (zonesError) return (
+    <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
+      <AlertTriangle size={28} className="text-destructive" />
+      <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>Could not load shipping zones.</p>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
