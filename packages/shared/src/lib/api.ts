@@ -1912,8 +1912,23 @@ export const adminCountries = {
       .catch(rethrowLegacy);
   },
   create(dto: Omit<ApiCountry, "_id" | "createdAt" | "updatedAt">) {
+    const payload = {
+      companyId: v2GetCompanyId() ?? "",
+      name: dto.name,
+      isoCode: dto.isoCode,
+      currency: dto.currency,
+      minorUnit: dto.minorUnit,
+      timeZone: dto.timeZone,
+      language: dto.language,
+      gatewayPriority: dto.gatewayPriority,
+      guestCheckoutEnabled: dto.guestCheckoutEnabled,
+      returnWindowDays: dto.returnWindowDays,
+      marketingConsentRequired: dto.marketingConsentRequired,
+      featureFlags: dto.featureFlags,
+      status: dto.status,
+    };
     return v2Organisation
-      .createCountry(dto as unknown as Record<string, unknown>)
+      .createCountry(payload as unknown as Record<string, unknown>)
       .then((doc) => withId<ApiCountry>(doc))
       .catch(rethrowLegacy);
   },
@@ -1953,8 +1968,16 @@ export const adminStores = {
       .catch(rethrowLegacy);
   },
   create(dto: Omit<ApiStore, "_id" | "createdAt" | "updatedAt">) {
+    const payload = {
+      companyId: v2GetCompanyId() ?? "",
+      countryId: dto.countryId,
+      name: dto.name,
+      type: "physical" as const,
+      address: typeof dto.address === "string" ? { line1: dto.address } : dto.address,
+      status: dto.status,
+    };
     return v2Organisation
-      .createStore(dto as unknown as Record<string, unknown>)
+      .createStore(payload as unknown as Record<string, unknown>)
       .then((doc) => withId<ApiStore>(doc))
       .catch(rethrowLegacy);
   },
