@@ -297,7 +297,9 @@ export default function AdminTransfersPage() {
               ))}
             </TableBody>
           </Table>
-        </div>t-muted-foreground text-sm py-12" style={FONT_SANS}>
+        </div>
+      ) : !transfers?.length ? (
+        <p className="text-muted-foreground text-sm py-12" style={FONT_SANS}>
           No transfers found.
         </p>
       ) : (

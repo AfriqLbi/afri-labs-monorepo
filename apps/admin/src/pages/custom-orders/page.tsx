@@ -6,7 +6,9 @@ import {
   Scissors,
   Package,
   CheckCircle,
-  Truck,, AlertTriangle } from "lucide-react";
+  Truck,
+  AlertTriangle,
+} from "lucide-react";
 import {
   useAdminCustomOrders,
   useAdminSetCustomOrderQuote,
@@ -29,8 +31,7 @@ import {
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-type ProductionStage =
-  "cutting" | "sewing" | "quality_check" | "ready" | "delivered";
+type ProductionStage = "cutting" | "sewing" | "quality_check" | "ready" | "delivered";
 
 const STATUS_OPTIONS = [
   { value: "", label: "All Statuses" },
@@ -127,8 +128,7 @@ export default function AdminCustomOrdersPage() {
           setQuoting(null);
           setQuoteForm({ price: "", date: "", note: "" });
         },
-        onError: (e: unknown) =>
-          toast.error((e as Error).message ?? "Could not set quote"),
+        onError: (e: unknown) => toast.error((e as Error).message ?? "Could not set quote"),
       },
     );
   };
@@ -136,24 +136,18 @@ export default function AdminCustomOrdersPage() {
   const handleMoveToProduction = (id: string, ref: string) => {
     moveToProduction.mutate(id, {
       onSuccess: () => toast.success(`${ref} moved to production`),
-      onError: (e: unknown) =>
-        toast.error((e as Error).message ?? "Could not move to production"),
+      onError: (e: unknown) => toast.error((e as Error).message ?? "Could not move to production"),
     });
   };
 
-  const handleAdvanceStage = (
-    orderId: string,
-    currentStage: ProductionStage | null,
-  ) => {
+  const handleAdvanceStage = (orderId: string, currentStage: ProductionStage | null) => {
     const next = currentStage ? NEXT_STAGE[currentStage] : "cutting";
     if (!next) return;
     updateStageMutation.mutate(
       { id: orderId, stage: next },
       {
-        onSuccess: () =>
-          toast.success(`Stage advanced to ${next.replace(/_/g, " ")}`),
-        onError: (e: unknown) =>
-          toast.error((e as Error).message ?? "Could not update stage"),
+        onSuccess: () => toast.success(`Stage advanced to ${next.replace(/_/g, " ")}`),
+        onError: (e: unknown) => toast.error((e as Error).message ?? "Could not update stage"),
       },
     );
   };
@@ -200,22 +194,23 @@ export default function AdminCustomOrdersPage() {
       {isLoading ? (
         <div className="flex items-center gap-3 py-12 text-muted-foreground">
           <Spinner className="size-5" />
-          <span
-            className="text-sm"
-            style={{ fontFamily: "'Montserrat', sans-serif" }}
-          >
+          <span className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>
             Loading…
           </span>
         </div>
       ) : isError ? (
         <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
           <AlertTriangle size={28} className="text-destructive" />
-          <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>Could not load custom orders.</p>
+          <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+            Could not load custom orders.
+          </p>
         </div>
       ) : orders.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
           <Scissors size={28} />
-          <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>No custom orders found.</p>
+          <p className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>
+            No custom orders found.
+          </p>
         </div>
       ) : (
         <>
@@ -249,8 +244,7 @@ export default function AdminCustomOrdersPage() {
                         className="text-xs text-muted-foreground"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
-                        {o.customerName} · {o.garmentCategory} ·{" "}
-                        {fmtDate(o.createdAt)}
+                        {o.customerName} · {o.garmentCategory} · {fmtDate(o.createdAt)}
                       </p>
                       <p
                         className="text-sm font-light text-muted-foreground mt-1 line-clamp-1"
@@ -286,34 +280,22 @@ export default function AdminCustomOrdersPage() {
                     >
                       {o.customerEmail && (
                         <p className="text-muted-foreground">
-                          Email:{" "}
-                          <span className="text-foreground">
-                            {o.customerEmail}
-                          </span>
+                          Email: <span className="text-foreground">{o.customerEmail}</span>
                         </p>
                       )}
                       {o.adminQuoteNote && (
                         <p className="text-muted-foreground">
-                          Quote note:{" "}
-                          <span className="text-foreground">
-                            {o.adminQuoteNote}
-                          </span>
+                          Quote note: <span className="text-foreground">{o.adminQuoteNote}</span>
                         </p>
                       )}
                       {o.estimatedReadyDate && (
                         <p className="text-muted-foreground">
-                          Ready by:{" "}
-                          <span className="text-foreground">
-                            {o.estimatedReadyDate}
-                          </span>
+                          Ready by: <span className="text-foreground">{o.estimatedReadyDate}</span>
                         </p>
                       )}
                       {o.fabricChoice && (
                         <p className="text-muted-foreground">
-                          Fabric:{" "}
-                          <span className="text-foreground">
-                            {o.fabricChoice}
-                          </span>
+                          Fabric: <span className="text-foreground">{o.fabricChoice}</span>
                         </p>
                       )}
                     </div>
@@ -335,9 +317,7 @@ export default function AdminCustomOrdersPage() {
                     )}
                     {o.status === "paid" && (
                       <button
-                        onClick={() =>
-                          handleMoveToProduction(o._id, o.referenceNumber)
-                        }
+                        onClick={() => handleMoveToProduction(o._id, o.referenceNumber)}
                         disabled={moveToProduction.isPending}
                         className="flex items-center gap-1.5 bg-primary text-primary-foreground px-3 py-1.5 text-[10px] tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
@@ -404,9 +384,7 @@ export default function AdminCustomOrdersPage() {
                   type="number"
                   min={100}
                   value={quoteForm.price}
-                  onChange={(e) =>
-                    setQuoteForm({ ...quoteForm, price: e.target.value })
-                  }
+                  onChange={(e) => setQuoteForm({ ...quoteForm, price: e.target.value })}
                   placeholder="85000"
                   className="checkout-input"
                 />
@@ -417,9 +395,7 @@ export default function AdminCustomOrdersPage() {
                   required
                   type="date"
                   value={quoteForm.date}
-                  onChange={(e) =>
-                    setQuoteForm({ ...quoteForm, date: e.target.value })
-                  }
+                  onChange={(e) => setQuoteForm({ ...quoteForm, date: e.target.value })}
                   className="checkout-input"
                 />
               </div>
@@ -428,9 +404,7 @@ export default function AdminCustomOrdersPage() {
                 <textarea
                   rows={3}
                   value={quoteForm.note}
-                  onChange={(e) =>
-                    setQuoteForm({ ...quoteForm, note: e.target.value })
-                  }
+                  onChange={(e) => setQuoteForm({ ...quoteForm, note: e.target.value })}
                   placeholder="Includes fabric sourcing, 2 fittings…"
                   className="checkout-input resize-none"
                 />
@@ -482,11 +456,8 @@ function ProductionStageTracker({
 }) {
   // Fetch the production log to get the current stage
   const { data: history } = useOrderProductionHistory(order._id);
-  const currentStage = (history?.currentStage ??
-    null) as ProductionStage | null;
-  const currentIdx = currentStage
-    ? PRODUCTION_STAGES.findIndex((s) => s.id === currentStage)
-    : -1;
+  const currentStage = (history?.currentStage ?? null) as ProductionStage | null;
+  const currentIdx = currentStage ? PRODUCTION_STAGES.findIndex((s) => s.id === currentStage) : -1;
   const nextStage = currentStage ? NEXT_STAGE[currentStage] : "cutting";
 
   return (
@@ -510,11 +481,7 @@ function ProductionStageTracker({
                 <span className="hidden sm:inline">{s.label}</span>
               </div>
               {i < PRODUCTION_STAGES.length - 1 && (
-                <div
-                  className={`h-px flex-1 ${
-                    i < currentIdx ? "bg-primary/40" : "bg-border"
-                  }`}
-                />
+                <div className={`h-px flex-1 ${i < currentIdx ? "bg-primary/40" : "bg-border"}`} />
               )}
             </div>
           );
@@ -529,14 +496,8 @@ function ProductionStageTracker({
           className="flex items-center gap-2 border border-primary text-primary px-4 py-2 text-[10px] tracking-[0.15em] uppercase font-semibold hover:bg-primary/10 transition-colors cursor-pointer disabled:opacity-60"
           style={{ fontFamily: "'Montserrat', sans-serif" }}
         >
-          {advancing ? (
-            <Spinner className="size-3.5" />
-          ) : (
-            <ArrowRight size={11} />
-          )}
-          {currentStage
-            ? `Advance to ${nextStage.replace(/_/g, " ")}`
-            : "Start: Mark as Cutting"}
+          {advancing ? <Spinner className="size-3.5" /> : <ArrowRight size={11} />}
+          {currentStage ? `Advance to ${nextStage.replace(/_/g, " ")}` : "Start: Mark as Cutting"}
         </button>
       )}
 

@@ -21,7 +21,8 @@ import {
   Save,
   X,
   Truck,
-  Search,, AlertTriangle } from "lucide-react";
+  Search,
+  AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import {
   useAdminShippingZones,
