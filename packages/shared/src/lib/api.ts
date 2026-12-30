@@ -1955,18 +1955,37 @@ export type ApiStore = {
   updatedAt?: string;
 };
 
+function mapStoreDoc(doc: unknown): ApiStore {
+  const record = (doc ?? {}) as Record<string, unknown>;
+  const address = (record["address"] ?? {}) as Record<string, unknown>;
+  const addressText =
+    typeof record["address"] === "string"
+      ? record["address"]
+      : [address["line1"], address["line2"], address["city"], address["state"]]
+          .filter((part) => Boolean(part))
+          .join(", ");
+  return {
+    _id: String(record["_id"] ?? record["id"] ?? ""),
+    name: String(record["name"] ?? ""),
+    countryId: String(record["countryId"] ?? ""),
+    address: addressText || undefined,
+    phone: (record["phone"] as string | undefined) ?? undefined,
+    email: (record["email"] as string | undefined) ?? undefined,
+    status: String(record["status"] ?? "active") as ApiStore["status"],
+    createdAt: record["createdAt"] as string | undefined,
+    updatedAt: record["updatedAt"] as string | undefined,
+  };
+}
+
 export const adminStores = {
   listByCountry(countryId: string) {
     return v2Organisation
       .storesByCountry(countryId)
-      .then((docs) => docs.map((doc) => withId<ApiStore>(doc)))
+      .then((docs) => docs.map(mapStoreDoc))
       .catch(rethrowLegacy);
   },
   get(id: string) {
-    return v2Organisation
-      .getStore(id)
-      .then((doc) => withId<ApiStore>(doc))
-      .catch(rethrowLegacy);
+    return v2Organisation.getStore(id).then(mapStoreDoc).catch(rethrowLegacy);
   },
   create(dto: Omit<ApiStore, "_id" | "createdAt" | "updatedAt">) {
     const payload: Record<string, unknown> = {
@@ -1978,15 +1997,12 @@ export const adminStores = {
     };
     const companyId = v2GetCompanyId();
     if (companyId) payload["companyId"] = companyId;
-    return v2Organisation
-      .createStore(payload)
-      .then((doc) => withId<ApiStore>(doc))
-      .catch(rethrowLegacy);
+    return v2Organisation.createStore(payload).then(mapStoreDoc).catch(rethrowLegacy);
   },
   update(id: string, dto: Partial<Omit<ApiStore, "_id" | "createdAt" | "updatedAt">>) {
     return v2Organisation
       .updateStore(id, dto as unknown as Record<string, unknown>)
-      .then((doc) => withId<ApiStore>(doc))
+      .then(mapStoreDoc)
       .catch(rethrowLegacy);
   },
 };

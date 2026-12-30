@@ -582,9 +582,16 @@ export type OrgDoc = Record<string, unknown> & { _id?: string };
 
 export const organisation = {
   selectorCountries() {
-    return request<SelectorCountry[]>("GET", "/selector/countries", undefined, {
+    return request<unknown>("GET", "/selector/countries", undefined, {
       context: "none",
-    }).then((x) => asArray<SelectorCountry>(x));
+    }).then((x) => {
+      // The endpoint wraps the list: { countries: [...], suggestedCountryIso }
+      const record = x as Record<string, unknown>;
+      if (record && Array.isArray(record["countries"])) {
+        return record["countries"] as SelectorCountry[];
+      }
+      return asArray<SelectorCountry>(x);
+    });
   },
   countryFeatures(countryId: string) {
     return request<FeatureFlags>("GET", `/countries/${countryId}/features`, undefined, {
