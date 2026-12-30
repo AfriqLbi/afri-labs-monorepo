@@ -60,10 +60,7 @@ function useList(key: string, fn: () => Promise<AnyDoc[]>) {
 
 type AnyDoc = OrgDoc;
 
-function useMutation2<TArgs>(
-  invalidate: string[],
-  fn: (args: TArgs) => Promise<unknown>,
-) {
+function useMutation2<TArgs>(invalidate: string[], fn: (args: TArgs) => Promise<unknown>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -98,10 +95,7 @@ export function useProductBySlug(storeId: string | null, slug: string | null) {
   });
 }
 
-export function useProductVariants(
-  storeId: string | null,
-  productId: string | null,
-) {
+export function useProductVariants(storeId: string | null, productId: string | null) {
   return useQuery({
     queryKey: ["v2-store-product-variants", storeId, productId],
     queryFn: () => catalogue.listVariants(storeId!, productId!),
@@ -135,8 +129,7 @@ export function useOrder(id: string | null, guestJwt?: string) {
     staleTime: 0,
     refetchInterval: (q) => {
       const status = (q.state.data as { status?: string } | undefined)?.status;
-      if (status && ["delivered", "cancelled", "refunded"].includes(status))
-        return false;
+      if (status && ["delivered", "cancelled", "refunded"].includes(status)) return false;
       return 20_000;
     },
     ...PERSONAL,
@@ -157,15 +150,14 @@ export function useMeasurementProfiles() {
 }
 
 export function useUpsertMeasurementProfile() {
-  return useMutation2(["v2-measurement-profiles"], (dto: Parameters<typeof measurements.upsertMine>[0]) =>
-    measurements.upsertMine(dto),
+  return useMutation2(
+    ["v2-measurement-profiles"],
+    (dto: Parameters<typeof measurements.upsertMine>[0]) => measurements.upsertMine(dto),
   );
 }
 
 export function useDeleteMeasurementProfile() {
-  return useMutation2(["v2-measurement-profiles"], (id: string) =>
-    measurements.remove(id),
-  );
+  return useMutation2(["v2-measurement-profiles"], (id: string) => measurements.remove(id));
 }
 
 export function useMyLoyaltyAccount() {
@@ -195,9 +187,7 @@ export function useMyReferralCodes() {
 }
 
 export function useGenerateReferralCode() {
-  return useMutation2(["v2-my-referral-codes"], () =>
-    loyalty.generateReferralCode(),
-  );
+  return useMutation2(["v2-my-referral-codes"], () => loyalty.generateReferralCode());
 }
 
 export function useCreateSupportTicket() {
@@ -215,10 +205,7 @@ export function useSupportTicket(id: string | null) {
   });
 }
 
-export function useVisibleSupportTickets(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useVisibleSupportTickets(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-support-tickets", params],
     queryFn: () => support.list(params),
@@ -239,13 +226,11 @@ export function useGroupOrderByToken(token: string | null) {
 }
 
 export function useJoinGroupOrder() {
-  return useMutation2(["v2-group-order-by-token"], ({
-    id,
-    dto,
-  }: {
-    id: string;
-    dto: { name: string; guestEmail?: string };
-  }) => groupOrders.join(id, dto));
+  return useMutation2(
+    ["v2-group-order-by-token"],
+    ({ id, dto }: { id: string; dto: { name: string; guestEmail?: string } }) =>
+      groupOrders.join(id, dto),
+  );
 }
 
 export function useUpdateProfile() {
@@ -312,11 +297,7 @@ export function useBackendHealth() {
 
 // ── Admin-facing hooks (for backend-v2 screens built later) ─────────────────
 
-export function useAdminOrders(params?: {
-  storeId?: string;
-  status?: string;
-  limit?: number;
-}) {
+export function useAdminOrders(params?: { storeId?: string; status?: string; limit?: number }) {
   return useQuery({
     queryKey: ["v2-admin-orders", params],
     queryFn: () => orders.list(params),
@@ -325,10 +306,7 @@ export function useAdminOrders(params?: {
   });
 }
 
-export function useAdminPosOrders(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminPosOrders(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-pos-orders", params],
     queryFn: () => pos.listOrders(params),
@@ -337,10 +315,7 @@ export function useAdminPosOrders(params?: {
   });
 }
 
-export function useAdminCustomRequests(params?: {
-  status?: string;
-  storeId?: string;
-}) {
+export function useAdminCustomRequests(params?: { status?: string; storeId?: string }) {
   return useQuery({
     queryKey: ["v2-admin-custom-requests", params],
     queryFn: () => customRequests.list(params),
@@ -361,47 +336,36 @@ export function useAdminCustomRequestQuotes(id: string | null) {
 export function useAdminCreateQuote() {
   return useMutation2(
     ["v2-admin-custom-requests", "v2-admin-custom-request-quotes"],
-    (dto: Parameters<typeof customRequests.createQuote>[0]) =>
-      customRequests.createQuote(dto),
+    (dto: Parameters<typeof customRequests.createQuote>[0]) => customRequests.createQuote(dto),
   );
 }
 
 export function useAdminSendQuote() {
   return useMutation2(
     ["v2-admin-custom-requests", "v2-admin-custom-request-quotes"],
-    ({ crId, qId }: { crId: string; qId: string }) =>
-      customRequests.sendQuote(crId, qId),
+    ({ crId, qId }: { crId: string; qId: string }) => customRequests.sendQuote(crId, qId),
   );
 }
 
 export function useAdminAssignCustomRequest() {
-  return useMutation2(["v2-admin-custom-requests"], ({
-    id,
-    staffId,
-  }: {
-    id: string;
-    staffId: string;
-  }) => customRequests.assignStaff(id, staffId));
+  return useMutation2(
+    ["v2-admin-custom-requests"],
+    ({ id, staffId }: { id: string; staffId: string }) => customRequests.assignStaff(id, staffId),
+  );
 }
 
 export function useAdminCancelCustomRequest() {
-  return useMutation2(["v2-admin-custom-requests"], (id: string) =>
-    customRequests.cancel(id),
-  );
+  return useMutation2(["v2-admin-custom-requests"], (id: string) => customRequests.cancel(id));
 }
 
 export function useAdminUpdateCustomRequest() {
   return useMutation2(
     ["v2-admin-custom-requests", "v2-admin-custom-request"],
-    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
-      customRequests.update(id, dto),
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) => customRequests.update(id, dto),
   );
 }
 
-export function useAdminProductionJobs(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminProductionJobs(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-production-jobs", params],
     queryFn: () => productionJobs.list(params),
@@ -413,15 +377,11 @@ export function useAdminProductionJobs(params?: {
 export function useAdminUpdateProductionJob() {
   return useMutation2(
     ["v2-admin-production-jobs"],
-    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
-      productionJobs.update(id, dto),
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) => productionJobs.update(id, dto),
   );
 }
 
-export function useAdminReturns(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminReturns(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-returns", params],
     queryFn: () => returnsApi.list(params),
@@ -456,10 +416,7 @@ export function useAdminReturnActions() {
   );
 }
 
-export function useAdminTransfers(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminTransfers(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-transfers", params],
     queryFn: () => transfers.list(params),
@@ -476,13 +433,7 @@ export function useAdminTransferAction() {
       id,
       dto,
     }: {
-      action:
-        | "request"
-        | "approve"
-        | "reject"
-        | "ship"
-        | "receive"
-        | "resolve-discrepancy";
+      action: "request" | "approve" | "reject" | "ship" | "receive" | "resolve-discrepancy";
       id: string;
       dto?: unknown;
     }) => {
@@ -504,10 +455,7 @@ export function useAdminTransferAction() {
   );
 }
 
-export function useAdminStockCounts(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminStockCounts(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-stock-counts", params],
     queryFn: () => stockCounts.list(params),
@@ -546,10 +494,7 @@ export function useAdminSuppliers() {
   return useList("v2-admin-suppliers", () => suppliers.list());
 }
 
-export function useAdminPurchaseOrders(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminPurchaseOrders(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-purchase-orders", params],
     queryFn: () => purchaseOrders.list(params),
@@ -599,10 +544,7 @@ export function useGiftCardLookup(code: string | null) {
   });
 }
 
-export function useAdminGroupOrders(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminGroupOrders(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-group-orders", params],
     queryFn: () => groupOrders.list(params),
@@ -611,10 +553,7 @@ export function useAdminGroupOrders(params?: {
   });
 }
 
-export function useAdminAlterations(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminAlterations(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-alterations", params],
     queryFn: () => alterations.list(params),
@@ -638,25 +577,24 @@ export function useLoyaltyAccountLookup(customerId: string | null) {
 }
 
 export function useStoreCreditActions() {
-  return useMutation2(["v2-admin-loyalty-account"], ({
-    action,
-    customerId,
-    dto,
-  }: {
-    action: "credit" | "redeem";
-    customerId: string;
-    dto: Record<string, unknown>;
-  }) =>
-    action === "credit"
-      ? storeCredit.credit(customerId, dto as never)
-      : storeCredit.redeem(customerId, dto as never),
+  return useMutation2(
+    ["v2-admin-loyalty-account"],
+    ({
+      action,
+      customerId,
+      dto,
+    }: {
+      action: "credit" | "redeem";
+      customerId: string;
+      dto: Record<string, unknown>;
+    }) =>
+      action === "credit"
+        ? storeCredit.credit(customerId, dto as never)
+        : storeCredit.redeem(customerId, dto as never),
   );
 }
 
-export function useAdminSupportTickets(params?: {
-  storeId?: string;
-  status?: string;
-}) {
+export function useAdminSupportTickets(params?: { storeId?: string; status?: string }) {
   return useQuery({
     queryKey: ["v2-admin-support-tickets", params],
     queryFn: () => support.list(params),
@@ -668,29 +606,19 @@ export function useAdminSupportTickets(params?: {
 export function useAdminUpdateSupportTicket() {
   return useMutation2(
     ["v2-admin-support-tickets", "v2-support-ticket"],
-    ({
-      id,
-      dto,
-    }: {
-      id: string;
-      dto: Parameters<typeof support.updateStatus>[1];
-    }) => support.updateStatus(id, dto),
+    ({ id, dto }: { id: string; dto: Parameters<typeof support.updateStatus>[1] }) =>
+      support.updateStatus(id, dto),
   );
 }
 
 export function useAdminAssignSupportTicket() {
   return useMutation2(
     ["v2-admin-support-tickets", "v2-support-ticket"],
-    ({ id, staffId }: { id: string; staffId: string }) =>
-      support.assign(id, staffId),
+    ({ id, staffId }: { id: string; staffId: string }) => support.assign(id, staffId),
   );
 }
 
-export function useAdminUsers(params?: {
-  role?: string;
-  status?: string;
-  limit?: number;
-}) {
+export function useAdminUsers(params?: { role?: string; status?: string; limit?: number }) {
   return useQuery({
     queryKey: ["v2-admin-users", params],
     queryFn: () => users.list(params),
@@ -720,19 +648,14 @@ export function useAdminRequestReport() {
 }
 
 export function useAdminAccountingPeriods() {
-  return useList("v2-admin-accounting-periods", () =>
-    accounting.listPeriods(),
-  );
+  return useList("v2-admin-accounting-periods", () => accounting.listPeriods());
 }
 
 export function useAdminExpenses() {
   return useList("v2-admin-expenses", () => accounting.listExpenses());
 }
 
-export function useAdminSettlements(params?: {
-  status?: string;
-  gateway?: string;
-}) {
+export function useAdminSettlements(params?: { status?: string; gateway?: string }) {
   return useQuery({
     queryKey: ["v2-admin-settlements", params],
     queryFn: () => settlements.list(params),
@@ -758,10 +681,7 @@ export function useAdminStoreProducts(
   });
 }
 
-export function useAdminPriceHistory(
-  storeId: string | null,
-  variantId: string | null,
-) {
+export function useAdminPriceHistory(storeId: string | null, variantId: string | null) {
   return useQuery({
     queryKey: ["v2-admin-price-history", storeId, variantId],
     queryFn: () => pricing.listPrices(storeId!, variantId!),
@@ -773,26 +693,16 @@ export function useAdminPriceHistory(
 export function useAdminCreatePrice() {
   return useMutation2(
     ["v2-admin-price-history", "v2-store-product-variants"],
-    ({
-      storeId,
-      dto,
-    }: {
-      storeId: string;
-      dto: Parameters<typeof pricing.createPrice>[1];
-    }) => pricing.createPrice(storeId, dto),
+    ({ storeId, dto }: { storeId: string; dto: Parameters<typeof pricing.createPrice>[1] }) =>
+      pricing.createPrice(storeId, dto),
   );
 }
 
 export function useAdminReceiveStock() {
   return useMutation2(
     ["v2-admin-store-products", "v2-store-product-variants"],
-    ({
-      storeId,
-      dto,
-    }: {
-      storeId: string;
-      dto: Parameters<typeof inventory.receiveStock>[1];
-    }) => inventory.receiveStock(storeId, dto),
+    ({ storeId, dto }: { storeId: string; dto: Parameters<typeof inventory.receiveStock>[1] }) =>
+      inventory.receiveStock(storeId, dto),
   );
 }
 
@@ -803,23 +713,19 @@ export function useAdminCreateShipment() {
 }
 
 export function useAdminUpdateShipmentStatus() {
-  return useMutation2(["v2-admin-orders"], ({
-    id,
-    dto,
-  }: {
-    id: string;
-    dto: Parameters<typeof shipments.updateStatus>[1];
-  }) => shipments.updateStatus(id, dto));
+  return useMutation2(
+    ["v2-admin-orders"],
+    ({ id, dto }: { id: string; dto: Parameters<typeof shipments.updateStatus>[1] }) =>
+      shipments.updateStatus(id, dto),
+  );
 }
 
 export function useAdminAddShipmentEvent() {
-  return useMutation2(["v2-admin-orders"], ({
-    id,
-    dto,
-  }: {
-    id: string;
-    dto: Parameters<typeof shipments.addEvent>[1];
-  }) => shipments.addEvent(id, dto));
+  return useMutation2(
+    ["v2-admin-orders"],
+    ({ id, dto }: { id: string; dto: Parameters<typeof shipments.addEvent>[1] }) =>
+      shipments.addEvent(id, dto),
+  );
 }
 
 export function useAdminMasterProductActions() {
@@ -831,11 +737,7 @@ export function useAdminMasterProductActions() {
       id,
       targetStoreId,
     }: {
-      action:
-        | "create-master"
-        | "update-master"
-        | "delete-master"
-        | "copy-to-store";
+      action: "create-master" | "update-master" | "delete-master" | "copy-to-store";
       dto?: Record<string, unknown>;
       id?: string;
       targetStoreId?: string;
@@ -855,7 +757,19 @@ export function useAdminMasterProductActions() {
 }
 
 export function useAdminSegmentPreview() {
-  return useMutation2(["v2-admin-campaigns"], (id: string) =>
-    segments.preview(id),
+  return useMutation2(["v2-admin-campaigns"], (id: string) => segments.preview(id));
+}
+
+export function useAdminAssignUserRole() {
+  return useMutation2(
+    ["v2-admin-users"],
+    ({ id, roles }: { id: string; roles: Parameters<typeof users.assignRoles>[1] }) =>
+      users.assignRoles(id, roles),
+  );
+}
+
+export function useAdminCreateUser() {
+  return useMutation2(["v2-admin-users"], (dto: Parameters<typeof users.create>[0]) =>
+    users.create(dto),
   );
 }
