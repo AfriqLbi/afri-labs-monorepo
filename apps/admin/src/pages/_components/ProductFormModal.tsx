@@ -31,6 +31,7 @@ function emptyForm() {
     masterName: "",
     masterDescription: "",
     categories: [] as string[],
+    _categoryInput: "",
     gender: "" as string,
     stockMode: "ready_stock" as "ready_stock" | "made_to_order" | "hybrid",
     // Step 2 — store product
@@ -51,6 +52,7 @@ function productToForm(p: ApiProduct) {
     masterName: p.title,
     masterDescription: p.description ?? "",
     categories: (p as unknown as { categories?: string[] }).categories ?? [],
+    _categoryInput: "",
     gender: (p as unknown as { gender?: string }).gender ?? "",
     stockMode: "ready_stock" as const,
     name: p.title,
@@ -263,26 +265,15 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                       className="checkout-input"
                     />
                   </Field>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Field label="Categories" hint="Comma-separated, e.g. dresses, women">
-                      <input
-                        value={form.categories.join(", ")}
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          set("categories", [
-                            ...new Set(
-                              raw
-                                .split(",")
-                                .map((s) => s.trim())
-                                .filter((s) => s.length > 0),
-                            ),
-                          ]);
-                        }}
-                        placeholder="dresses, women, occasion"
-                        className="checkout-input"
-                      />
+                    <Field
+                      label="Categories"
+                      hint="Type a category then press Enter or comma to add it"
+                    >
+                      {/* Chips */}
                       {form.categories.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mt-2">
+                        <div className="flex flex-wrap gap-1.5 mb-2">
                           {form.categories.map((cat, i) => (
                             <span
                               key={i}
@@ -306,6 +297,38 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                           ))}
                         </div>
                       )}
+                      {/* Tag input — holds only the current in-progress word */}
+                      <input
+                        value={form._categoryInput ?? ""}
+                        onChange={(e) => set("_categoryInput", e.target.value)}
+                        onKeyDown={(e) => {
+                          const raw = (form._categoryInput ?? "").trim();
+                          if ((e.key === "Enter" || e.key === ",") && raw) {
+                            e.preventDefault();
+                            if (!form.categories.includes(raw)) {
+                              set("categories", [...form.categories, raw]);
+                            }
+                            set("_categoryInput", "");
+                          } else if (
+                            e.key === "Backspace" &&
+                            !form._categoryInput &&
+                            form.categories.length > 0
+                          ) {
+                            set("categories", form.categories.slice(0, -1));
+                          }
+                        }}
+                        onBlur={() => {
+                          const raw = (form._categoryInput ?? "").trim();
+                          if (raw && !form.categories.includes(raw)) {
+                            set("categories", [...form.categories, raw]);
+                            set("_categoryInput", "");
+                          }
+                        }}
+                        placeholder={
+                          form.categories.length === 0 ? "dresses, women, occasion" : "Add another…"
+                        }
+                        className="checkout-input"
+                      />
                     </Field>
                     <Field label="Gender">
                       <select
