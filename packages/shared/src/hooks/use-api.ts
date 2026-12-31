@@ -490,6 +490,7 @@ export function useAdminSetStock() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-products"] });
       qc.invalidateQueries({ queryKey: ["admin-low-stock"] });
+      qc.invalidateQueries({ queryKey: ["admin-metrics"] });
     },
   });
 }
@@ -498,7 +499,11 @@ export function useAdminCreateProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (dto: unknown) => adminCatalog.createProduct(dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["admin-low-stock"] });
+      qc.invalidateQueries({ queryKey: ["scope-selector"] });
+    },
   });
 }
 
@@ -506,7 +511,10 @@ export function useAdminUpdateProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, dto }: { id: string; dto: unknown }) => adminCatalog.updateProduct(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["admin-low-stock"] });
+    },
   });
 }
 
@@ -514,7 +522,11 @@ export function useAdminDeleteProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => adminCatalog.deleteProduct(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-products"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["admin-low-stock"] });
+      qc.invalidateQueries({ queryKey: ["admin-metrics"] });
+    },
   });
 }
 
@@ -580,7 +592,12 @@ export function useAdminFulfilOrder() {
   return useMutation({
     mutationFn: (id: string) =>
       import("../lib/api-v2.ts").then(({ adminOrdersV2 }) => adminOrdersV2.fulfil(id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+      qc.invalidateQueries({ queryKey: ["admin-order", id] });
+      qc.invalidateQueries({ queryKey: ["admin-metrics"] });
+      qc.invalidateQueries({ queryKey: ["my-orders"] });
+    },
   });
 }
 
@@ -589,7 +606,12 @@ export function useAdminCancelOrder() {
   return useMutation({
     mutationFn: (id: string) =>
       import("../lib/api-v2.ts").then(({ adminOrdersV2 }) => adminOrdersV2.cancel(id)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-orders"] }),
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+      qc.invalidateQueries({ queryKey: ["admin-order", id] });
+      qc.invalidateQueries({ queryKey: ["admin-metrics"] });
+      qc.invalidateQueries({ queryKey: ["my-orders"] });
+    },
   });
 }
 
@@ -614,6 +636,7 @@ export function useAdminUpdateProductionStage() {
       qc.invalidateQueries({ queryKey: ["admin-orders"], refetchType: "all" });
       qc.invalidateQueries({ queryKey: ["production-history", variables.id], refetchType: "all" });
       qc.invalidateQueries({ queryKey: ["production-history"], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["v2-admin-production-jobs"], refetchType: "all" });
     },
   });
 }
@@ -629,10 +652,8 @@ export function useAdminSetCustomOrderQuote() {
       dto: Parameters<typeof adminCustomOrders.setQuote>[1];
     }) => adminCustomOrders.setQuote(id, dto),
     onSuccess: () => {
-      qc.invalidateQueries({
-        queryKey: ["admin-custom-orders"],
-        refetchType: "all",
-      });
+      qc.invalidateQueries({ queryKey: ["admin-custom-orders"], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["v2-admin-custom-requests"], refetchType: "all" });
     },
   });
 }
@@ -643,16 +664,10 @@ export function useAdminMoveCustomOrderToProduction() {
     mutationFn: (id: string) => adminCustomOrders.moveToProduction(id),
     onSuccess: (_data, id) => {
       qc.invalidateQueries({ queryKey: ["admin-custom-orders"] });
-      // Moving to production initialises a new production stage record,
-      // so force-refetch the history for this order immediately.
-      qc.invalidateQueries({
-        queryKey: ["production-history", id],
-        refetchType: "all",
-      });
-      qc.invalidateQueries({
-        queryKey: ["production-history"],
-        refetchType: "all",
-      });
+      qc.invalidateQueries({ queryKey: ["v2-admin-custom-requests"] });
+      qc.invalidateQueries({ queryKey: ["production-history", id], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["production-history"], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["v2-admin-production-jobs"], refetchType: "all" });
     },
   });
 }
@@ -685,15 +700,10 @@ export function useAdminUpdateCustomOrderProductionStage() {
     onSuccess: (_data, variables) => {
       qc.invalidateQueries({ queryKey: ["admin-custom-orders"] });
       qc.invalidateQueries({ queryKey: ["admin-custom-orders-production"] });
-      // Force-refetch the specific order's production history immediately
-      qc.invalidateQueries({
-        queryKey: ["production-history", variables.id],
-        refetchType: "all",
-      });
-      qc.invalidateQueries({
-        queryKey: ["production-history"],
-        refetchType: "all",
-      });
+      qc.invalidateQueries({ queryKey: ["v2-admin-custom-requests"] });
+      qc.invalidateQueries({ queryKey: ["production-history", variables.id], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["production-history"], refetchType: "all" });
+      qc.invalidateQueries({ queryKey: ["v2-admin-production-jobs"], refetchType: "all" });
     },
   });
 }
@@ -765,6 +775,7 @@ export function useAdminCreateLookbookItem() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
       qc.invalidateQueries({ queryKey: ["lookbook"] });
+      qc.invalidateQueries({ queryKey: ["v2-lookbooks"] });
     },
   });
 }
@@ -784,6 +795,7 @@ export function useAdminUpdateLookbookItem() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
       qc.invalidateQueries({ queryKey: ["lookbook"] });
+      qc.invalidateQueries({ queryKey: ["v2-lookbooks"] });
     },
   });
 }
@@ -796,6 +808,7 @@ export function useAdminDeleteLookbookItem() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-lookbook"] });
       qc.invalidateQueries({ queryKey: ["lookbook"] });
+      qc.invalidateQueries({ queryKey: ["v2-lookbooks"] });
     },
   });
 }
@@ -954,7 +967,10 @@ export function useAdminCreateShippingZone() {
           freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
         }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] });
+      qc.invalidateQueries({ queryKey: ["v2-delivery-methods"] });
+    },
   });
 }
 
@@ -975,7 +991,10 @@ export function useAdminUpdateShippingZone() {
           freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
         }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] });
+      qc.invalidateQueries({ queryKey: ["v2-delivery-methods"] });
+    },
   });
 }
 
@@ -987,7 +1006,10 @@ export function useAdminDeleteShippingZone() {
       import("../lib/api-v2.ts").then(({ delivery }) =>
         delivery.updateMethod(id, { isActive: false }),
       ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] });
+      qc.invalidateQueries({ queryKey: ["v2-delivery-methods"] });
+    },
   });
 }
 
@@ -1099,7 +1121,11 @@ export function useAdminCreateCountry() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (dto: Parameters<typeof adminCountries.create>[0]) => adminCountries.create(dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-countries"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-countries"] });
+      qc.invalidateQueries({ queryKey: ["scope-selector"] });
+      qc.invalidateQueries({ queryKey: ["v2-admin-stores"] });
+    },
   });
 }
 
@@ -1108,7 +1134,10 @@ export function useAdminUpdateCountry() {
   return useMutation({
     mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminCountries.update>[1] }) =>
       adminCountries.update(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-countries"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-countries"] });
+      qc.invalidateQueries({ queryKey: ["scope-selector"] });
+    },
   });
 }
 
@@ -1141,8 +1170,12 @@ export function useAdminCreateStore() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (dto: Parameters<typeof adminStores.create>[0]) => adminStores.create(dto),
-    onSuccess: (_data, variables) =>
-      qc.invalidateQueries({ queryKey: ["admin-stores", variables.countryId] }),
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: ["admin-stores", variables.countryId] });
+      qc.invalidateQueries({ queryKey: ["admin-stores"] });
+      qc.invalidateQueries({ queryKey: ["scope-selector"] });
+      qc.invalidateQueries({ queryKey: ["v2-admin-stores"] });
+    },
   });
 }
 
@@ -1151,7 +1184,11 @@ export function useAdminUpdateStore() {
   return useMutation({
     mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminStores.update>[1] }) =>
       adminStores.update(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-stores"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-stores"] });
+      qc.invalidateQueries({ queryKey: ["scope-selector"] });
+      qc.invalidateQueries({ queryKey: ["v2-admin-stores"] });
+    },
   });
 }
 
@@ -1236,7 +1273,11 @@ export function useAdminCreatePosOrder() {
           createdAt: String(r["createdAt"] ?? new Date().toISOString()),
         };
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-pos-orders"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-pos-orders"] });
+      qc.invalidateQueries({ queryKey: ["admin-orders"] });
+      qc.invalidateQueries({ queryKey: ["admin-metrics"] });
+    },
   });
 }
 
@@ -1366,7 +1407,12 @@ export function useAdminReceiveTransfer() {
   return useMutation({
     mutationFn: ({ id, dto }: { id: string; dto: Parameters<typeof adminTransfers.receive>[1] }) =>
       adminTransfers.receive(id, dto),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-transfers"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-transfers"] });
+      qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["admin-low-stock"] });
+      qc.invalidateQueries({ queryKey: ["admin-metrics"] });
+    },
   });
 }
 
@@ -1444,6 +1490,9 @@ export function useAdminApproveStockCount() {
     onSuccess: (_data, id) => {
       qc.invalidateQueries({ queryKey: ["admin-stock-counts"] });
       qc.invalidateQueries({ queryKey: ["admin-stock-count", id] });
+      qc.invalidateQueries({ queryKey: ["admin-products"] });
+      qc.invalidateQueries({ queryKey: ["admin-low-stock"] });
+      qc.invalidateQueries({ queryKey: ["admin-metrics"] });
     },
   });
 }

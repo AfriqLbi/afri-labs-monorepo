@@ -137,7 +137,14 @@ export function useOrder(id: string | null, guestJwt?: string) {
 }
 
 export function useCancelOrder() {
-  return useMutation2(["v2-order"], (id: string) => orders.cancel(id));
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => orders.cancel(id),
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: ["v2-order", id] });
+      qc.invalidateQueries({ queryKey: ["my-orders"] });
+    },
+  });
 }
 
 export function useMeasurementProfiles() {
@@ -427,7 +434,7 @@ export function useAdminTransfers(params?: { storeId?: string; status?: string }
 
 export function useAdminTransferAction() {
   return useMutation2(
-    ["v2-admin-transfers"],
+    ["v2-admin-transfers", "admin-products", "admin-low-stock", "admin-metrics"],
     ({
       action,
       id,
@@ -466,7 +473,7 @@ export function useAdminStockCounts(params?: { storeId?: string; status?: string
 
 export function useAdminStockCountAction() {
   return useMutation2(
-    ["v2-admin-stock-counts"],
+    ["v2-admin-stock-counts", "admin-products", "admin-low-stock", "admin-metrics"],
     ({
       action,
       id,
@@ -505,7 +512,7 @@ export function useAdminPurchaseOrders(params?: { storeId?: string; status?: str
 
 export function useAdminPurchaseOrderAction() {
   return useMutation2(
-    ["v2-admin-purchase-orders"],
+    ["v2-admin-purchase-orders", "admin-products", "admin-low-stock", "admin-metrics"],
     ({
       action,
       id,
