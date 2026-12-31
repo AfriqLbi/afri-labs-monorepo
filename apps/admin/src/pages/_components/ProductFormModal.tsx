@@ -269,34 +269,8 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Field
                       label="Categories"
-                      hint="Type a category then press Enter or comma to add it"
+                      hint="Type a category, press Enter/comma to add it"
                     >
-                      {/* Chips */}
-                      {form.categories.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mb-2">
-                          {form.categories.map((cat, i) => (
-                            <span
-                              key={i}
-                              className="inline-flex items-center gap-1 bg-primary/10 text-primary text-[10px] tracking-[0.1em] uppercase px-2 py-0.5"
-                              style={FONT_SANS}
-                            >
-                              {cat}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  set(
-                                    "categories",
-                                    form.categories.filter((_, idx) => idx !== i),
-                                  )
-                                }
-                                className="hover:text-destructive cursor-pointer leading-none"
-                              >
-                                ×
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      )}
                       {/* Tag input — holds only the current in-progress word */}
                       <input
                         value={form._categoryInput ?? ""}
@@ -329,6 +303,33 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                         }
                         className="checkout-input"
                       />
+
+                      {/* Chips */}
+                      {form.categories.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mb-2">
+                          {form.categories.map((cat, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1 bg-primary/10 text-primary text-[10px] tracking-[0.1em] uppercase px-2 py-0.5"
+                              style={FONT_SANS}
+                            >
+                              {cat}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  set(
+                                    "categories",
+                                    form.categories.filter((_, idx) => idx !== i),
+                                  )
+                                }
+                                className="hover:text-destructive cursor-pointer leading-none"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </Field>
                     <Field label="Gender">
                       <select
