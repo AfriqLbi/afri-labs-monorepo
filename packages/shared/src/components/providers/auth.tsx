@@ -34,6 +34,7 @@ import {
   clearTokens,
   getAccessToken,
   saveGuestJwt,
+  setCompanyId,
   userName as v2UserName,
   userRole as v2UserRole,
   type AuthUser as V2AuthUser,
@@ -98,12 +99,7 @@ type AuthContextValue = {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string, totpCode?: string) => Promise<void>;
-  register: (
-    name: string,
-    email: string,
-    password: string,
-    phone?: string,
-  ) => Promise<void>;
+  register: (name: string, email: string, password: string, phone?: string) => Promise<void>;
   logout: () => Promise<void>;
   signinRedirect: () => void;
   signout: () => Promise<void>;
@@ -125,21 +121,17 @@ type AdminAuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
-const NavigateCapture = forwardRef<ReturnType<typeof useNavigate> | null>(
-  (_props, ref) => {
-    const navigate = useNavigate();
-    useImperativeHandle(ref, () => navigate, [navigate]);
-    return null;
-  },
-);
+const NavigateCapture = forwardRef<ReturnType<typeof useNavigate> | null>((_props, ref) => {
+  const navigate = useNavigate();
+  useImperativeHandle(ref, () => navigate, [navigate]);
+  return null;
+});
 NavigateCapture.displayName = "NavigateCapture";
 
 // ── Customer AuthProvider ──────────────────────────────────────────────────────
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(() =>
-    readUser(USER_KEY, "customer"),
-  );
+  const [user, setUser] = useState<AuthUser | null>(() => readUser(USER_KEY, "customer"));
   const [isLoading, setLoad] = useState(true);
   const navigateRef = useRef<ReturnType<typeof useNavigate> | null>(null);
 
@@ -177,34 +169,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string, totpCode?: string) => {
-      const { user: raw } = await apiAuth.login(
-        { email, password, totpCode },
-        "customer",
-      );
-      const next = toLegacyUser(raw);
-      if (!next) throw new Error("Signed in, but the profile was empty.");
-      setUser(next);
-      writeUser(USER_KEY, next);
-      // Merge any guest cart built before signing in.
-      try {
-        const storeId = localStorage.getItem("labi_store_id");
-        if (storeId) await apiCart.merge(storeId);
-      } catch {
-        /* guest cart absent — fine */
-      }
-    },
-    [],
-  );
+  const login = useCallback(async (email: string, password: string, totpCode?: string) => {
+    const { user: raw } = await apiAuth.login({ email, password, totpCode }, "customer");
+    const next = toLegacyUser(raw);
+    if (!next) throw new Error("Signed in, but the profile was empty.");
+    setUser(next);
+    writeUser(USER_KEY, next);
+    // Merge any guest cart built before signing in.
+    try {
+      const storeId = localStorage.getItem("labi_store_id");
+      if (storeId) await apiCart.merge(storeId);
+    } catch {
+      /* guest cart absent — fine */
+    }
+  }, []);
 
   const register = useCallback(
-    async (
-      name: string,
-      email: string,
-      password: string,
-      _phone?: string,
-    ) => {
+    async (name: string, email: string, password: string, _phone?: string) => {
       const parts = name.trim().split(/\s+/).filter(Boolean);
       const firstName = parts[0] ?? "";
       const lastName = parts.slice(1).join(" ") || firstName;
@@ -238,9 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const profile = user
-    ? { name: user.name, email: user.email, avatar: null }
-    : null;
+  const profile = user ? { name: user.name, email: user.email, avatar: null } : null;
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -268,9 +247,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 // ── Admin AdminAuthProvider ────────────────────────────────────────────────────
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(() =>
-    readUser(ADMIN_USER_KEY, "admin"),
-  );
+  const [user, setUser] = useState<AuthUser | null>(() => readUser(ADMIN_USER_KEY, "admin"));
   const [rawRoles, setRawRoles] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem("labi_admin_roles");
@@ -314,6 +291,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         if (next) {
           writeUser(ADMIN_USER_KEY, next);
           saveRoles((raw.roles ?? []).map((r) => r.role));
+          const companyRole = (raw.roles ?? []).find((r) => r.scopeType === "company" && r.scopeId);
+          if (companyRole?.scopeId) setCompanyId(String(companyRole.scopeId));
         } else {
           clearUser(ADMIN_USER_KEY);
           clearRoles();
@@ -341,25 +320,24 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const login = useCallback(
-    async (email: string, password: string, totpCode?: string) => {
-      const { user: raw } = await apiAdminAuth.login({
-        email,
-        password,
-        totpCode,
-      });
-      if (!isStaffUser(raw)) {
-        clearTokens("admin");
-        throw new Error("This account has no staff roles.");
-      }
-      const next = toLegacyUser(raw);
-      if (!next) throw new Error("Signed in, but the profile was empty.");
-      setUser(next);
-      writeUser(ADMIN_USER_KEY, next);
-      saveRoles((raw.roles ?? []).map((r) => r.role));
-    },
-    [],
-  );
+  const login = useCallback(async (email: string, password: string, totpCode?: string) => {
+    const { user: raw } = await apiAdminAuth.login({
+      email,
+      password,
+      totpCode,
+    });
+    if (!isStaffUser(raw)) {
+      clearTokens("admin");
+      throw new Error("This account has no staff roles.");
+    }
+    const next = toLegacyUser(raw);
+    if (!next) throw new Error("Signed in, but the profile was empty.");
+    setUser(next);
+    writeUser(ADMIN_USER_KEY, next);
+    saveRoles((raw.roles ?? []).map((r) => r.role));
+    const companyRoleLogin = (raw.roles ?? []).find((r) => r.scopeType === "company" && r.scopeId);
+    if (companyRoleLogin?.scopeId) setCompanyId(String(companyRoleLogin.scopeId));
+  }, []);
 
   const logout = useCallback(async () => {
     await apiAdminAuth.logout();
@@ -408,8 +386,7 @@ export function useIsAuthenticated(): boolean {
 
 export function useAdminAuth(): AdminAuthContextValue {
   const ctx = useContext(AdminAuthContext);
-  if (!ctx)
-    throw new Error("useAdminAuth must be used inside AdminAuthProvider");
+  if (!ctx) throw new Error("useAdminAuth must be used inside AdminAuthProvider");
   return ctx;
 }
 
