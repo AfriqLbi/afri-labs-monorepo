@@ -269,40 +269,23 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                         value={form.categories.join(", ")}
                         onChange={(e) => {
                           const raw = e.target.value;
-                          // Split on comma; trim each entry; keep trailing comma by preserving last empty segment
-                          const parts = raw.split(",").map((s) => s.trimStart());
-                          // If the user is still typing (last char isn't comma), keep last partial entry
-                          set(
-                            "categories",
-                            parts
-                              .map((s) => s.trim())
-                              .filter((s) => s.length > 0)
-                              .concat(
-                                raw.endsWith(",")
-                                  ? []
-                                  : parts
-                                      .slice(-1)
-                                      .map(() => "")
-                                      .filter(Boolean),
-                              ),
-                          );
-                          // Simpler: store as split-on-blur logic via a string; commit on change
-                          set(
-                            "categories",
-                            raw
-                              .split(",")
-                              .map((s) => s.trim())
-                              .filter((s) => s.length > 0),
-                          );
+                          set("categories", [
+                            ...new Set(
+                              raw
+                                .split(",")
+                                .map((s) => s.trim())
+                                .filter((s) => s.length > 0),
+                            ),
+                          ]);
                         }}
                         placeholder="dresses, women, occasion"
                         className="checkout-input"
                       />
                       {form.categories.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 mt-2">
-                          {form.categories.map((cat) => (
+                          {form.categories.map((cat, i) => (
                             <span
-                              key={cat}
+                              key={i}
                               className="inline-flex items-center gap-1 bg-primary/10 text-primary text-[10px] tracking-[0.1em] uppercase px-2 py-0.5"
                               style={FONT_SANS}
                             >
@@ -312,7 +295,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                                 onClick={() =>
                                   set(
                                     "categories",
-                                    form.categories.filter((c) => c !== cat),
+                                    form.categories.filter((_, idx) => idx !== i),
                                   )
                                 }
                                 className="hover:text-destructive cursor-pointer leading-none"
