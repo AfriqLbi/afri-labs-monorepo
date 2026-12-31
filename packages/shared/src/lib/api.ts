@@ -1196,6 +1196,8 @@ export const adminCatalog = {
         name: String(body["title"] ?? body["name"] ?? ""),
         description: (body["description"] as string | undefined) ?? undefined,
         category: (body["category"] as string | undefined) ?? undefined,
+        categories: (body["categories"] as string[] | undefined) ?? undefined,
+        gender: (body["gender"] as string | undefined) ?? undefined,
         stockMode:
           (body["stockMode"] as "ready_stock" | "made_to_order" | "hybrid" | undefined) ??
           "ready_stock",

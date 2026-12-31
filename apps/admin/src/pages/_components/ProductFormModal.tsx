@@ -30,7 +30,8 @@ function emptyForm() {
     // Step 1 — master product
     masterName: "",
     masterDescription: "",
-    category: "",
+    categories: [] as string[],
+    gender: "" as string,
     stockMode: "ready_stock" as "ready_stock" | "made_to_order" | "hybrid",
     // Step 2 — store product
     name: "",
@@ -49,7 +50,8 @@ function productToForm(p: ApiProduct) {
   return {
     masterName: p.title,
     masterDescription: p.description ?? "",
-    category: p.categorySlug ?? "",
+    categories: (p as unknown as { categories?: string[] }).categories ?? [],
+    gender: (p as unknown as { gender?: string }).gender ?? "",
     stockMode: "ready_stock" as const,
     name: p.title,
     description: p.description ?? "",
@@ -169,7 +171,12 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
 
     if (!isEdit) {
       dto.masterName = form.masterName.trim();
-      dto.category = form.category.trim() || undefined;
+      dto.categories = form.categories.length ? form.categories : undefined;
+      dto.gender = form.gender || undefined;
+      // Keep backward compat: set category from categories array for legacy callers
+      if (form.categories.length === 1) dto.category = form.categories[0];
+      else if (form.categories.length === 0) dto.category = undefined;
+      else dto.category = form.categories[0]; // primary category for legacy callers
       dto.stockMode = form.stockMode;
       if (form.sizes.trim()) {
         dto.sizes = form.sizes
@@ -257,14 +264,81 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                     />
                   </Field>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Field label="Category">
+                    <Field label="Categories" hint="Comma-separated, e.g. dresses, women">
                       <input
-                        value={form.category}
-                        onChange={(e) => set("category", e.target.value)}
-                        placeholder="dresses"
+                        value={form.categories.join(", ")}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          // Split on comma; trim each entry; keep trailing comma by preserving last empty segment
+                          const parts = raw.split(",").map((s) => s.trimStart());
+                          // If the user is still typing (last char isn't comma), keep last partial entry
+                          set(
+                            "categories",
+                            parts
+                              .map((s) => s.trim())
+                              .filter((s) => s.length > 0)
+                              .concat(
+                                raw.endsWith(",")
+                                  ? []
+                                  : parts
+                                      .slice(-1)
+                                      .map(() => "")
+                                      .filter(Boolean),
+                              ),
+                          );
+                          // Simpler: store as split-on-blur logic via a string; commit on change
+                          set(
+                            "categories",
+                            raw
+                              .split(",")
+                              .map((s) => s.trim())
+                              .filter((s) => s.length > 0),
+                          );
+                        }}
+                        placeholder="dresses, women, occasion"
                         className="checkout-input"
                       />
+                      {form.categories.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          {form.categories.map((cat) => (
+                            <span
+                              key={cat}
+                              className="inline-flex items-center gap-1 bg-primary/10 text-primary text-[10px] tracking-[0.1em] uppercase px-2 py-0.5"
+                              style={FONT_SANS}
+                            >
+                              {cat}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  set(
+                                    "categories",
+                                    form.categories.filter((c) => c !== cat),
+                                  )
+                                }
+                                className="hover:text-destructive cursor-pointer leading-none"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </Field>
+                    <Field label="Gender">
+                      <select
+                        value={form.gender}
+                        onChange={(e) => set("gender", e.target.value)}
+                        className="checkout-input"
+                      >
+                        <option value="">Not specified</option>
+                        <option value="men">Men</option>
+                        <option value="women">Women</option>
+                        <option value="unisex">Unisex</option>
+                      </select>
+                    </Field>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div />
                     <Field label="Stock Mode">
                       <select
                         value={form.stockMode}

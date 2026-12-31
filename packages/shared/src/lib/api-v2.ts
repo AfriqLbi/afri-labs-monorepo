@@ -271,6 +271,8 @@ export type ProductListItem = {
   currency: string | null;
   totalAvailableStock: number;
   inStock: boolean;
+  categories?: string[];
+  gender?: string | null;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -721,6 +723,7 @@ export const catalogue = {
     params?: {
       q?: string;
       category?: string;
+      gender?: string;
       isActive?: boolean;
       limit?: number;
       skip?: number;
@@ -784,6 +787,8 @@ export const adminCatalogue = {
     name: string;
     description?: string;
     category?: string;
+    categories?: string[];
+    gender?: string;
     stockMode?: string;
   }) {
     return request<OrgDoc>("POST", "/master-products", dto, {
