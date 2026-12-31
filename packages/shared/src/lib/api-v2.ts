@@ -85,6 +85,60 @@ export function clearTokens(ns: Namespace): void {
   writeToken(TOKEN_KEYS[ns].refresh, null);
 }
 
+/**
+ * Decode the payload of a JWT without verifying its signature.
+ * Returns null if the token is absent or malformed.
+ */
+export function decodeJwtPayload(token: string | null): Record<string, unknown> | null {
+  if (!token) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    // base64url → base64 → JSON
+    const b64 = (parts[1] as string).replace(/-/g, "+").replace(/_/g, "/");
+    const json = atob(b64.padEnd(b64.length + ((4 - (b64.length % 4)) % 4), "="));
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Returns seconds until the access token expires, or 0 if it's already expired
+ * or absent.
+ */
+export function tokenSecondsRemaining(ns: Namespace): number {
+  const payload = decodeJwtPayload(getAccessToken(ns));
+  if (!payload || typeof payload["exp"] !== "number") return 0;
+  return Math.max(0, payload["exp"] - Math.floor(Date.now() / 1000));
+}
+
+/**
+ * Attempt a token refresh if the access token has fewer than `thresholdSecs`
+ * seconds left (default: 60).  Returns true if the token is now valid (either
+ * it had time left or the refresh succeeded), false if refresh failed and the
+ * caller should treat the session as expired.
+ */
+export async function refreshIfExpiringSoon(ns: Namespace, thresholdSecs = 60): Promise<boolean> {
+  const remaining = tokenSecondsRemaining(ns);
+  if (remaining > thresholdSecs) return true; // still fresh — nothing to do
+  const refreshToken = getRefreshToken(ns);
+  if (!refreshToken) return false;
+  try {
+    const res = await fetch(`${API_V2_BASE}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) return false;
+    const tokens = (await res.json()) as Partial<Tokens>;
+    saveTokens(ns, tokens);
+    return Boolean(tokens.accessToken);
+  } catch {
+    return false;
+  }
+}
+
 // ── Guest order tracking JWT ─────────────────────────────────────────────────
 
 const GUEST_KEY = "labi_guest_jwt";

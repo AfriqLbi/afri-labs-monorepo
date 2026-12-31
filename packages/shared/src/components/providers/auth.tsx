@@ -35,6 +35,8 @@ import {
   getAccessToken,
   saveGuestJwt,
   setCompanyId,
+  decodeJwtPayload,
+  refreshIfExpiringSoon,
   userName as v2UserName,
   userRole as v2UserRole,
   type AuthUser as V2AuthUser,
@@ -244,6 +246,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/**
+ * Best-effort extraction of companyId from the admin access token JWT payload
+ * or the user's roles array. Super-admins have companyId = "global" in their
+ * JWT and may have no company-scoped role entry at all, so we fall back to the
+ * JWT field and skip "global" (not a real Mongo ObjectId).
+ */
+function extractCompanyId(raw: V2AuthUser): string | null {
+  // 1. Try roles array first (most reliable for non-super-admin)
+  const companyRole = (raw.roles ?? []).find((r) => r.scopeType === "company" && r.scopeId);
+  if (companyRole?.scopeId) return String(companyRole.scopeId);
+  // 2. Fall back to the JWT payload companyId field
+  const token = getAccessToken("admin");
+  const payload = decodeJwtPayload(token);
+  if (payload && typeof payload["companyId"] === "string" && payload["companyId"] !== "global") {
+    return payload["companyId"];
+  }
+  return null;
+}
+
 // ── Admin AdminAuthProvider ────────────────────────────────────────────────────
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
@@ -277,34 +300,60 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Session restore: refresh the access token first if it's expired or close
+  // to expiry, then validate with GET /auth/me. Without this step, an idle tab
+  // that outlasts the 15-minute access token would always log the user out.
   useEffect(() => {
     const cached = readUser(ADMIN_USER_KEY, "admin");
     if (!cached) {
       setLoad(false);
       return;
     }
-    apiAdminAuth
-      .me()
-      .then((raw) => {
-        const next = toLegacyUser(raw);
-        setUser(next);
-        if (next) {
-          writeUser(ADMIN_USER_KEY, next);
-          saveRoles((raw.roles ?? []).map((r) => r.role));
-          const companyRole = (raw.roles ?? []).find((r) => r.scopeType === "company" && r.scopeId);
-          if (companyRole?.scopeId) setCompanyId(String(companyRole.scopeId));
-        } else {
+    refreshIfExpiringSoon("admin", /* thresholdSecs= */ 30)
+      .then((ok) => {
+        if (!ok) {
+          // Refresh token missing or expired — session is truly gone
           clearUser(ADMIN_USER_KEY);
           clearRoles();
+          setUser(null);
+          return;
         }
-      })
-      .catch(() => {
-        clearUser(ADMIN_USER_KEY);
-        clearRoles();
-        setUser(null);
+        return apiAdminAuth
+          .me()
+          .then((raw) => {
+            const next = toLegacyUser(raw);
+            setUser(next);
+            if (next) {
+              writeUser(ADMIN_USER_KEY, next);
+              saveRoles((raw.roles ?? []).map((r) => r.role));
+              const companyId = extractCompanyId(raw);
+              if (companyId) setCompanyId(companyId);
+            } else {
+              clearUser(ADMIN_USER_KEY);
+              clearRoles();
+            }
+          })
+          .catch(() => {
+            clearUser(ADMIN_USER_KEY);
+            clearRoles();
+            setUser(null);
+          });
       })
       .finally(() => setLoad(false));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Proactive refresh when the tab becomes visible again after idleness.
+  // This catches the case where the tab was hidden for > 15 min and the
+  // access token has since expired; we silently rotate before the next API
+  // call gets a 401.
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      refreshIfExpiringSoon("admin", /* thresholdSecs= */ 120).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, []);
 
   useEffect(() => {
     onAdminSessionExpired(() => {
@@ -335,8 +384,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     setUser(next);
     writeUser(ADMIN_USER_KEY, next);
     saveRoles((raw.roles ?? []).map((r) => r.role));
-    const companyRoleLogin = (raw.roles ?? []).find((r) => r.scopeType === "company" && r.scopeId);
-    if (companyRoleLogin?.scopeId) setCompanyId(String(companyRoleLogin.scopeId));
+    // Persist companyId — works for all role types including super_admin whose
+    // JWT carries companyId directly (may be "global" if no company exists yet)
+    const companyId = extractCompanyId(raw);
+    if (companyId) setCompanyId(companyId);
   }, []);
 
   const logout = useCallback(async () => {
