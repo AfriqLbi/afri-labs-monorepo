@@ -767,6 +767,14 @@ export const catalogue = {
       { context: "none" },
     );
   },
+  getProductById(storeId: string, productId: string) {
+    return request<ProductListItem>(
+      "GET",
+      `/stores/${storeId}/products/${encodeURIComponent(productId)}`,
+      undefined,
+      { context: "none" },
+    );
+  },
   listVariants(storeId: string, productId: string) {
     return request<unknown>("GET", `/stores/${storeId}/products/${productId}/variants`, undefined, {
       context: "none",

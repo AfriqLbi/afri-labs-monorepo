@@ -117,13 +117,26 @@ export function useProduct(slug: string) {
 
       let item: ProductListItem | null = null;
       if (!doc) {
-        // The route may carry the store-product ObjectId when a product has no
-        // slug — find it inside the store listing instead.
-        const items = await v2Catalogue.listAllProducts(storeId);
-        item =
-          items.find((p) => p._id === slug || p.slug === slug) ??
-          items.find((p) => p.slug?.endsWith(slug)) ??
-          null;
+        // Step 2: try by-ID lookup (slug param doubles as productId in the fallback)
+        if (storeId) {
+          try {
+            const byId = await v2Catalogue.getProductById(storeId, slug);
+            if (byId) {
+              item = byId;
+            }
+          } catch {
+            item = null;
+          }
+        }
+
+        if (!item) {
+          // Step 3: fall back to full listing scan
+          const items = await v2Catalogue.listAllProducts(storeId);
+          item =
+            items.find((p) => p._id === slug || p.slug === slug) ??
+            items.find((p) => p.slug?.endsWith(slug)) ??
+            null;
+        }
         if (!item) return empty;
       }
 
