@@ -1175,12 +1175,37 @@ export const adminCatalog = {
       pages: 1,
     } as Paginated<ApiProduct>;
   },
+  /**
+   * Three-step product creation matching the backend's catalogue model:
+   *   1. Create or reuse a MasterProduct (company-level template).
+   *   2. Create a StoreProduct attached to the master for this store/country.
+   *   3. Create each Variant with SKU + size + initial price + initial stock.
+   */
   async createProduct(dto: unknown) {
     const body = (dto ?? {}) as Record<string, unknown>;
     const { storeId, countryId } = scopeIds();
     if (!storeId || !countryId) throw new ApiError(400, "Select a store first.");
+
+    // ── Step 1: MasterProduct ───────────────────────────────────────────
+    let masterProductId = body["masterProductId"] as string | undefined;
+    if (!masterProductId) {
+      const companyId = v2GetCompanyId() ?? "";
+      if (!companyId) throw new ApiError(400, "Company scope is required to create products.");
+      const master = await v2AdminCatalogue.createMasterProduct({
+        companyId,
+        name: String(body["title"] ?? body["name"] ?? ""),
+        description: (body["description"] as string | undefined) ?? undefined,
+        category: (body["category"] as string | undefined) ?? undefined,
+        stockMode:
+          (body["stockMode"] as "ready_stock" | "made_to_order" | "hybrid" | undefined) ??
+          "ready_stock",
+      });
+      masterProductId = String((master as Record<string, unknown>)["_id"] ?? "");
+    }
+
+    // ── Step 2: StoreProduct ────────────────────────────────────────────
     const created = await v2AdminCatalogue.createStoreProduct({
-      masterProductId: String(body["masterProductId"] ?? body["brandId"] ?? ""),
+      masterProductId,
       storeId,
       countryId,
       name: String(body["title"] ?? body["name"] ?? ""),
@@ -1188,25 +1213,64 @@ export const adminCatalog = {
       images: (body["images"] as string[] | undefined) ?? undefined,
       isActive: body["status"] !== "draft",
     });
-    const record = created as Record<string, unknown>;
-    return toApiProduct(
-      {
-        _id: String(record["_id"] ?? ""),
+    const storeProduct = created as Record<string, unknown>;
+    const storeProductId = String(storeProduct["_id"] ?? "");
+
+    // ── Step 3: Variants (one per size, or one default variant) ────────
+    const sizes = (body["sizes"] as string[] | undefined) ?? [];
+    const price = body["price"] as number | undefined;
+    const priceMinor = price != null ? Math.round(price * 100) : undefined;
+    const stock = (body["stock"] as number | undefined) ?? 0;
+    const baseSku = (body["sku"] as string | undefined) ?? "";
+    const masterSku =
+      baseSku ||
+      (storeProduct["name"] as string | "PRODUCT")
+        .replace(/[^A-Z0-9]/gi, "")
+        .toUpperCase()
+        .slice(0, 10) ||
+      "PROD";
+
+    const variantDefs = sizes.length > 0 ? sizes : [null];
+    const createdVariants: Record<string, unknown>[] = [];
+    for (let i = 0; i < variantDefs.length; i++) {
+      const size = variantDefs[i];
+      const sku = size ? `${masterSku}-${size.toUpperCase()}` : `${masterSku}-01`;
+      const variant = await v2AdminCatalogue.createVariant({
+        storeProductId,
         storeId,
-        countryId,
-        masterProductId: String(record["masterProductId"] ?? ""),
-        name: String(record["name"] ?? ""),
-        slug: (record["slug"] as string | null) ?? null,
-        images: (record["images"] as string[]) ?? [],
-        imageUrls: (record["imageUrls"] as string[]) ?? [],
+        sku,
+        attributes: size ? { size } : {},
         isActive: true,
-        position: Number(record["position"] ?? 0),
-        fromPriceMinorUnits: null,
-        currency: null,
-        totalAvailableStock: 0,
-        inStock: false,
-      },
-      [],
+        ...(priceMinor != null ? { initialPrice: priceMinor, initialCurrency: "NGN" } : {}),
+        ...(stock > 0 ? { initialStock: stock } : {}),
+        ...(stock > 0 ? { countryId } : {}),
+      });
+      createdVariants.push(variant as Record<string, unknown>);
+    }
+
+    const rows = await this.listProducts();
+    const result = rows.items.find((p) => p._id === storeProductId);
+    return (
+      result ??
+      toApiProduct(
+        {
+          _id: storeProductId,
+          storeId,
+          countryId,
+          masterProductId,
+          name: String(storeProduct["name"] ?? ""),
+          slug: (storeProduct["slug"] as string | null) ?? null,
+          images: (storeProduct["images"] as string[]) ?? [],
+          imageUrls: (storeProduct["imageUrls"] as string[]) ?? [],
+          isActive: true,
+          position: Number(storeProduct["position"] ?? 0),
+          fromPriceMinorUnits: priceMinor ?? null,
+          currency: priceMinor != null ? "NGN" : null,
+          totalAvailableStock: stock,
+          inStock: stock > 0,
+        },
+        [],
+      )
     );
   },
   async updateProduct(id: string, dto: unknown) {
@@ -1966,7 +2030,7 @@ function mapStoreDoc(doc: unknown): ApiStore {
     countryId: String(record["countryId"] ?? ""),
     address: addressText || undefined,
     phone: (record["phone"] as string | undefined) ?? undefined,
-    email: (record["email"] as string | undefined) ?? undefined,
+    email: (record["notificationEmail"] as string | undefined) ?? undefined,
     status: String(record["status"] ?? "active") as ApiStore["status"],
     createdAt: record["createdAt"] as string | undefined,
     updatedAt: record["updatedAt"] as string | undefined,
@@ -1991,15 +2055,28 @@ export const adminStores = {
       address: typeof dto.address === "string" ? { line1: dto.address } : dto.address,
       status: dto.status,
     };
+    const dtoAny = dto as unknown as Record<string, unknown>;
+    if (dtoAny["phone"]) payload["phone"] = dtoAny["phone"];
+    const notifEmail = dtoAny["notificationEmail"] ?? dtoAny["email"];
+    if (notifEmail) payload["notificationEmail"] = notifEmail;
     const companyId = v2GetCompanyId();
     if (companyId) payload["companyId"] = companyId;
     return v2Organisation.createStore(payload).then(mapStoreDoc).catch(rethrowLegacy);
   },
   update(id: string, dto: Partial<Omit<ApiStore, "_id" | "createdAt" | "updatedAt">>) {
-    return v2Organisation
-      .updateStore(id, dto as unknown as Record<string, unknown>)
-      .then(mapStoreDoc)
-      .catch(rethrowLegacy);
+    const payload: Record<string, unknown> = {};
+    const dtoAny = dto as unknown as Record<string, unknown>;
+    if (dtoAny["name"] !== undefined) payload["name"] = dtoAny["name"];
+    if (dtoAny["status"] !== undefined) payload["status"] = dtoAny["status"];
+    if (dtoAny["address"] !== undefined) {
+      payload["address"] =
+        typeof dtoAny["address"] === "string" ? { line1: dtoAny["address"] } : dtoAny["address"];
+    }
+    if (dtoAny["notificationEmail"] !== undefined)
+      payload["notificationEmail"] = dtoAny["notificationEmail"];
+    else if (dtoAny["email"] !== undefined) payload["notificationEmail"] = dtoAny["email"];
+    if (dtoAny["phone"] !== undefined) payload["phone"] = dtoAny["phone"];
+    return v2Organisation.updateStore(id, payload).then(mapStoreDoc).catch(rethrowLegacy);
   },
 };
 

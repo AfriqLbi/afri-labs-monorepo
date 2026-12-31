@@ -86,7 +86,7 @@ export default function AdminOrganisationStoresPage() {
       countryId: form.countryId,
       address: form.address || undefined,
       phone: form.phone || undefined,
-      email: form.email || undefined,
+      notificationEmail: form.email || undefined,
       status: form.status,
     };
 

@@ -67,7 +67,8 @@ function fmtDate(iso: string) {
 export default function AdminTransfersPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
-  const [countryId, setCountryId] = useState("");
+  const [fromCountryId, setFromCountryId] = useState("");
+  const [toCountryId, setToCountryId] = useState("");
   const [fromStoreId, setFromStoreId] = useState("");
   const [toStoreId, setToStoreId] = useState("");
   const [items, setItems] = useState<TransferItem[]>([]);
@@ -84,7 +85,8 @@ export default function AdminTransfersPage() {
     isError,
   } = useAdminTransfers({ status: statusFilter || undefined });
   const { data: countries } = useAdminCountries();
-  const { data: stores } = useAdminStores(countryId || undefined);
+  const { data: fromStores } = useAdminStores(fromCountryId || undefined);
+  const { data: toStores } = useAdminStores(toCountryId || undefined);
   const { data: productSearch } = useAdminProducts({
     q: productQuery || undefined,
     limit: 8,
@@ -140,6 +142,8 @@ export default function AdminTransfersPage() {
   };
 
   const resetForm = () => {
+    setFromCountryId("");
+    setToCountryId("");
     setFromStoreId("");
     setToStoreId("");
     setItems([]);
@@ -246,47 +250,123 @@ export default function AdminTransfersPage() {
       ) : isError ? (
         <div className="flex items-center gap-3 py-12 text-destructive">
           <AlertTriangle className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>Could not load transfers.</span>
+          <span className="text-sm" style={FONT_SANS}>
+            Could not load transfers.
+          </span>
         </div>
       ) : !transfers?.length ? (
         <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
           <ArrowRightLeft className="size-10 text-muted-foreground" />
-          <p className="text-2xl font-light text-muted-foreground" style={FONT_SERIF}>No transfers found</p>
-          <p className="text-sm text-muted-foreground" style={FONT_SANS}>Create a transfer to move stock between stores.</p>
+          <p className="text-2xl font-light text-muted-foreground" style={FONT_SERIF}>
+            No transfers found
+          </p>
+          <p className="text-sm text-muted-foreground" style={FONT_SANS}>
+            Create a transfer to move stock between stores.
+          </p>
         </div>
       ) : (
         <div className="bg-card border border-border">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Transfer ID</TableHead>
-                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Route</TableHead>
-                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Items</TableHead>
-                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Date</TableHead>
-                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>Status</TableHead>
-                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}></TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Transfer ID
+                </TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Route
+                </TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Items
+                </TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Date
+                </TableHead>
+                <TableHead className="text-[9px] tracking-[0.2em] uppercase" style={FONT_SANS}>
+                  Status
+                </TableHead>
+                <TableHead
+                  className="text-[9px] tracking-[0.2em] uppercase"
+                  style={FONT_SANS}
+                ></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {transfers.map((t) => (
                 <TableRow key={t._id}>
                   <TableCell className="py-4">
-                    <p className="text-sm font-semibold text-foreground" style={FONT_SANS}>{t._id.slice(-8).toUpperCase()}</p>
+                    <p className="text-sm font-semibold text-foreground" style={FONT_SANS}>
+                      {t._id.slice(-8).toUpperCase()}
+                    </p>
                   </TableCell>
                   <TableCell>
-                    <span className="text-xs text-muted-foreground" style={FONT_SANS}>{t.fromStoreName ?? t.fromStoreId.slice(-6)} → {t.toStoreName ?? t.toStoreId.slice(-6)}</span>
+                    <span className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {t.fromStoreName ?? t.fromStoreId.slice(-6)} →{" "}
+                      {t.toStoreName ?? t.toStoreId.slice(-6)}
+                    </span>
                   </TableCell>
-                  <TableCell><span className="text-xs text-muted-foreground" style={FONT_SANS}>{t.items.length}</span></TableCell>
-                  <TableCell><span className="text-xs text-muted-foreground" style={FONT_SANS}>{fmtDate(t.createdAt)}</span></TableCell>
-                  <TableCell><span className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[t.status] ?? ""}`} style={FONT_SANS}>{t.status}</span></TableCell>
+                  <TableCell>
+                    <span className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {t.items.length}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-xs text-muted-foreground" style={FONT_SANS}>
+                      {fmtDate(t.createdAt)}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span
+                      className={`text-[9px] tracking-[0.15em] uppercase px-2 py-0.5 font-semibold ${STATUS_COLORS[t.status] ?? ""}`}
+                      style={FONT_SANS}
+                    >
+                      {t.status}
+                    </span>
+                  </TableCell>
                   <TableCell>
                     <div className="flex gap-2 flex-wrap">
-                      {t.status === "requested" && (<>
-                        <button onClick={() => handleAction("approve", t._id)} disabled={isMutating} className="text-xs border border-emerald-500/40 text-emerald-400 px-2.5 py-1 hover:bg-emerald-500/10 cursor-pointer disabled:opacity-50" style={FONT_SANS}>Approve</button>
-                        <button onClick={() => handleAction("reject", t._id)} disabled={isMutating} className="text-xs border border-destructive/40 text-destructive px-2.5 py-1 hover:bg-destructive/10 cursor-pointer disabled:opacity-50" style={FONT_SANS}>Reject</button>
-                      </>)}
-                      {t.status === "approved" && (<button onClick={() => setShipTarget(t._id)} className="text-xs border border-primary/40 text-primary px-2.5 py-1 hover:bg-primary/10 cursor-pointer" style={FONT_SANS}>Ship</button>)}
-                      {t.status === "shipped" && (<button onClick={() => { setReceiveTarget(t); setReceivedQtys(Object.fromEntries(t.items.map((i) => [i.productId, i.qty]))); }} className="text-xs border border-primary/40 text-primary px-2.5 py-1 hover:bg-primary/10 cursor-pointer" style={FONT_SANS}>Receive</button>)}
+                      {t.status === "requested" && (
+                        <>
+                          <button
+                            onClick={() => handleAction("approve", t._id)}
+                            disabled={isMutating}
+                            className="text-xs border border-emerald-500/40 text-emerald-400 px-2.5 py-1 hover:bg-emerald-500/10 cursor-pointer disabled:opacity-50"
+                            style={FONT_SANS}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            onClick={() => handleAction("reject", t._id)}
+                            disabled={isMutating}
+                            className="text-xs border border-destructive/40 text-destructive px-2.5 py-1 hover:bg-destructive/10 cursor-pointer disabled:opacity-50"
+                            style={FONT_SANS}
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      {t.status === "approved" && (
+                        <button
+                          onClick={() => setShipTarget(t._id)}
+                          className="text-xs border border-primary/40 text-primary px-2.5 py-1 hover:bg-primary/10 cursor-pointer"
+                          style={FONT_SANS}
+                        >
+                          Ship
+                        </button>
+                      )}
+                      {t.status === "shipped" && (
+                        <button
+                          onClick={() => {
+                            setReceiveTarget(t);
+                            setReceivedQtys(
+                              Object.fromEntries(t.items.map((i) => [i.productId, i.qty])),
+                            );
+                          }}
+                          className="text-xs border border-primary/40 text-primary px-2.5 py-1 hover:bg-primary/10 cursor-pointer"
+                          style={FONT_SANS}
+                        >
+                          Receive
+                        </button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -294,7 +374,7 @@ export default function AdminTransfersPage() {
             </TableBody>
           </Table>
         </div>
-            )}
+      )}
 
       {/* Ship dialog */}
       {shipTarget && (
@@ -419,25 +499,24 @@ export default function AdminTransfersPage() {
                 </div>
 
                 <form onSubmit={handleCreate} className="space-y-4">
-                  {/* Country select */}
+                  {/* Source country + store */}
                   <div>
                     <label
                       className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
                       style={FONT_SANS}
                     >
-                      Country
+                      From Country
                     </label>
                     <div className="relative">
                       <select
-                        value={countryId}
+                        value={fromCountryId}
                         onChange={(e) => {
-                          setCountryId(e.target.value);
+                          setFromCountryId(e.target.value);
                           setFromStoreId("");
-                          setToStoreId("");
                         }}
                         className="checkout-input w-full text-sm appearance-none pr-8"
                       >
-                        <option value="">Select country…</option>
+                        <option value="">Select source country…</option>
                         {countries?.map((c) => (
                           <option key={c._id} value={c._id}>
                             {c.name}
@@ -450,49 +529,91 @@ export default function AdminTransfersPage() {
                       />
                     </div>
                   </div>
-
-                  {[
-                    {
-                      label: "From Store",
-                      key: "from" as const,
-                      value: fromStoreId,
-                      setter: setFromStoreId,
-                    },
-                    {
-                      label: "To Store",
-                      key: "to" as const,
-                      value: toStoreId,
-                      setter: setToStoreId,
-                    },
-                  ].map(({ label, value, setter }) => (
-                    <div key={label}>
-                      <label
-                        className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
-                        style={FONT_SANS}
+                  <div>
+                    <label
+                      className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                      style={FONT_SANS}
+                    >
+                      From Store
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={fromStoreId}
+                        onChange={(e) => setFromStoreId(e.target.value)}
+                        disabled={!fromCountryId}
+                        className="checkout-input w-full text-sm appearance-none pr-8 disabled:opacity-50"
                       >
-                        {label}
-                      </label>
-                      <div className="relative">
-                        <select
-                          value={value}
-                          onChange={(e) => setter(e.target.value)}
-                          disabled={!countryId}
-                          className="checkout-input w-full text-sm appearance-none pr-8 disabled:opacity-50"
-                        >
-                          <option value="">Select store…</option>
-                          {stores?.map((s) => (
-                            <option key={s._id} value={s._id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown
-                          size={12}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
-                        />
-                      </div>
+                        <option value="">Select source store…</option>
+                        {fromStores?.map((s) => (
+                          <option key={s._id} value={s._id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        size={12}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                      />
                     </div>
-                  ))}
+                  </div>
+
+                  {/* Destination country + store */}
+                  <div>
+                    <label
+                      className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                      style={FONT_SANS}
+                    >
+                      To Country
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={toCountryId}
+                        onChange={(e) => {
+                          setToCountryId(e.target.value);
+                          setToStoreId("");
+                        }}
+                        className="checkout-input w-full text-sm appearance-none pr-8"
+                      >
+                        <option value="">Select destination country…</option>
+                        {countries?.map((c) => (
+                          <option key={c._id} value={c._id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        size={12}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                      style={FONT_SANS}
+                    >
+                      To Store
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={toStoreId}
+                        onChange={(e) => setToStoreId(e.target.value)}
+                        disabled={!toCountryId}
+                        className="checkout-input w-full text-sm appearance-none pr-8 disabled:opacity-50"
+                      >
+                        <option value="">Select destination store…</option>
+                        {toStores?.map((s) => (
+                          <option key={s._id} value={s._id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        size={12}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                      />
+                    </div>
+                  </div>
 
                   {/* Product search */}
                   <div>
