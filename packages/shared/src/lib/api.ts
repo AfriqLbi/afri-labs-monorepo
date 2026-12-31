@@ -52,6 +52,7 @@ import {
   toApiOrder,
   toApiProduct,
 } from "./api-adapters.ts";
+import { readCookie } from "./cookies.ts";
 
 function adminScopeIds(): {
   storeId: string | null;
@@ -72,14 +73,21 @@ function storeIdOrThrow(): string {
 }
 
 function scopeIds(): { storeId: string | null; countryId: string | null } {
-  try {
-    return {
-      storeId: localStorage.getItem("labi_store_id"),
-      countryId: localStorage.getItem("labi_country_id"),
-    };
-  } catch {
-    return { storeId: null, countryId: null };
-  }
+  // Scope preferences live in functional cookies (lib/cookies.ts); the
+  // localStorage read stays as a legacy fallback for pre-migration browsers.
+  const readScope = (name: string): string | null => {
+    const fromCookie = readCookie(name);
+    if (fromCookie) return fromCookie;
+    try {
+      return localStorage.getItem(name);
+    } catch {
+      return null;
+    }
+  };
+  return {
+    storeId: readScope("labi_store_id"),
+    countryId: readScope("labi_country_id"),
+  };
 }
 
 function rethrowLegacy(err: unknown): never {

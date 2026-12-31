@@ -12,6 +12,8 @@
  * backend-v2 screens import this module (and hooks/use-api-v2.ts) instead.
  */
 
+import { readCookie, writeCookie, deleteCookie } from "./cookies.ts";
+
 export const API_ORIGIN = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 export const API_V2_BASE = `${API_ORIGIN}/api/v1`;
 
@@ -22,6 +24,11 @@ const COMPANY_KEY = "labi_company_id";
 export function getCompanyId(): string | null {
   const fromEnv = (import.meta.env.VITE_COMPANY_ID as string | undefined) ?? "";
   if (fromEnv) return fromEnv;
+  // Middle fallback: company id cookie written by the admin session restore
+  // (same name as the localStorage key, so both apps can share it on one
+  // origin).
+  const fromCookie = readCookie(COMPANY_KEY);
+  if (fromCookie) return fromCookie;
   try {
     return localStorage.getItem(COMPANY_KEY);
   } catch {
@@ -31,8 +38,13 @@ export function getCompanyId(): string | null {
 
 export function setCompanyId(id: string | null): void {
   try {
-    if (id) localStorage.setItem(COMPANY_KEY, id);
-    else localStorage.removeItem(COMPANY_KEY);
+    if (id) {
+      writeCookie(COMPANY_KEY, id, { maxAgeDays: 365, category: "functional" });
+      localStorage.setItem(COMPANY_KEY, id);
+    } else {
+      deleteCookie(COMPANY_KEY);
+      localStorage.removeItem(COMPANY_KEY);
+    }
   } catch {
     /* ignore */
   }
@@ -47,20 +59,20 @@ const TOKEN_KEYS = {
   admin: { access: "labi_admin_at", refresh: "labi_admin_rt" },
 } as const;
 
+// Auth tokens live in essential first-party cookies (see lib/cookies.ts) —
+// no consent check applies to them.
 function readToken(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+  return readCookie(key);
 }
 
 function writeToken(key: string, value: string | null): void {
-  try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
-  } catch {
-    /* ignore */
+  if (value) {
+    writeCookie(key, value, {
+      maxAgeDays: key.endsWith("_rt") ? 7 : 1,
+      category: "essential",
+    });
+  } else {
+    deleteCookie(key);
   }
 }
 
@@ -636,8 +648,18 @@ export const users = {
 
 export type OrgDoc = Record<string, unknown> & { _id?: string };
 
+let selectorCompanyWarned = false;
+
 export const organisation = {
   selectorCountries() {
+    // Dev guard: without a company id the request goes out without the
+    // X-Company-Id header and the backend returns an empty scope.
+    if (!getCompanyId() && import.meta.env.DEV && !selectorCompanyWarned) {
+      selectorCompanyWarned = true;
+      console.warn(
+        "[api-v2] VITE_COMPANY_ID (or labi_company_id) is not set - GET /selector/countries was sent without the X-Company-Id header, so no countries/stores will load.",
+      );
+    }
     return request<unknown>("GET", "/selector/countries", undefined, {
       context: "none",
     }).then((x) => {

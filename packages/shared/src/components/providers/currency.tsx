@@ -25,6 +25,7 @@ import {
   getRateForCurrency,
   type CurrencyRate,
 } from "../../lib/currency.ts";
+import { COOKIE_NAMES, deleteCookie, readCookie, writeCookie } from "../../lib/cookies.ts";
 
 export type CurrencyContextValue = {
   activeCurrency: string;
@@ -40,18 +41,16 @@ export type CurrencyContextValue = {
 
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
-const OVERRIDE_KEY = "labi_currency";
+const OVERRIDE_COOKIE = COOKIE_NAMES.currency;
+const PREF_OPTS = {
+  maxAgeDays: 365,
+  category: "functional",
+} as const;
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
   const { countries, country, currency } = useStoreScope();
 
-  const [override, setOverride] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(OVERRIDE_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [override, setOverride] = useState<string | null>(() => readCookie(OVERRIDE_COOKIE));
 
   const enabledCurrencies = useMemo(() => {
     const set = new Set<string>();
@@ -64,19 +63,12 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (override && !enabledCurrencies.includes(override)) {
       setOverride(null);
-      try {
-        localStorage.removeItem(OVERRIDE_KEY);
-      } catch {
-        /* ignore */
-      }
+      deleteCookie(OVERRIDE_COOKIE);
     }
   }, [enabledCurrencies, override]);
 
   const activeCurrency = useMemo(
-    () =>
-      override && enabledCurrencies.includes(override)
-        ? override
-        : (currency ?? "NGN"),
+    () => (override && enabledCurrencies.includes(override) ? override : (currency ?? "NGN")),
     [override, enabledCurrencies, currency],
   );
 
@@ -93,11 +85,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
 
   const setCurrency = useCallback((code: string) => {
     setOverride(code);
-    try {
-      localStorage.setItem(OVERRIDE_KEY, code);
-    } catch {
-      /* ignore */
-    }
+    writeCookie(OVERRIDE_COOKIE, code, PREF_OPTS);
   }, []);
 
   const formatAmount = useCallback(
@@ -120,20 +108,10 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       setCurrency,
       formatAmount,
     }),
-    [
-      activeCurrency,
-      rates,
-      enabledCurrencies,
-      setCurrency,
-      formatAmount,
-    ],
+    [activeCurrency, rates, enabledCurrencies, setCurrency, formatAmount],
   );
 
-  return (
-    <CurrencyContext.Provider value={value}>
-      {children}
-    </CurrencyContext.Provider>
-  );
+  return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
 }
 
 export function useCurrency(): CurrencyContextValue {

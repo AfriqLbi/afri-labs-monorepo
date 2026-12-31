@@ -43,61 +43,94 @@ export default function CookiePolicyPage() {
             description="These cookies are required for the Site to function. You cannot opt out of them."
             cookies={[
               {
+                name: "labi_consent",
+                purpose:
+                  "Stores your cookie preferences (essential / functional / analytics) so we do not ask you again on every visit.",
+                expiry: "1 year",
+                type: "First-party cookie",
+              },
+              {
                 name: "labi_at",
                 purpose:
-                  "Stores your short-lived authentication access token (15 min expiry). httpOnly — not accessible to JavaScript.",
+                  "Stores your short-lived authentication access token so signed-in API requests can be authorised.",
                 expiry: "15 minutes",
-                type: "Session",
+                type: "First-party cookie",
               },
               {
                 name: "labi_rt",
                 purpose:
-                  "Stores your long-lived refresh token so you stay logged in across sessions. httpOnly — not accessible to JavaScript.",
+                  "Stores your long-lived refresh token so you stay logged in across sessions.",
                 expiry: "7 days",
-                type: "Persistent",
+                type: "First-party cookie",
               },
               {
                 name: "labi_admin_at",
                 purpose:
                   "Admin-panel access token. Only set when you log in to the admin dashboard.",
                 expiry: "15 minutes",
-                type: "Session",
+                type: "First-party cookie",
               },
               {
                 name: "labi_admin_rt",
                 purpose:
                   "Admin-panel refresh token. Only set when you log in to the admin dashboard.",
                 expiry: "7 days",
-                type: "Persistent",
+                type: "First-party cookie",
               },
             ]}
           />
           <CookieTable
             title="Functional"
-            description="These cookies remember your preferences to give you a better experience."
+            description="These opt-in cookies remember your preferences to give you a better experience. They are only written when you accept functional cookies."
             cookies={[
+              {
+                name: "labi_country_id",
+                purpose:
+                  "Remembers the country you are shopping in, so catalogue, prices and delivery options load for the right market.",
+                expiry: "1 year",
+                type: "First-party cookie",
+              },
+              {
+                name: "labi_store_id",
+                purpose:
+                  "Remembers the store you are shopping from, so product listings and stock come from that store.",
+                expiry: "1 year",
+                type: "First-party cookie",
+              },
               {
                 name: "labi_currency",
                 purpose:
                   "Stores your selected display currency (e.g. USD, GBP). Without this cookie the Site detects your currency from your IP address on every visit.",
                 expiry: "1 year",
-                type: "Persistent",
+                type: "First-party cookie",
               },
             ]}
           />
           <CookieTable
             title="Local Storage (not cookies)"
-            description="We also use browser localStorage for the following purposes. localStorage is cleared when you clear your browser data."
+            description="We keep two small config/session values in browser localStorage. They are not tracking data. localStorage is cleared when you clear your browser data."
             cookies={[
               {
-                name: "labi_cart",
+                name: "labi_company_id",
                 purpose:
-                  "Persists your shopping cart (items, quantities, sizes, colours) across page reloads for guest and logged-in customers.",
+                  "Config value identifying which company's catalogue this browser is scoped to; used to send the X-Company-Id header on public API requests.",
+                expiry: "Until cleared",
+                type: "localStorage",
+              },
+              {
+                name: "labi_session_id",
+                purpose:
+                  "Random guest session identifier used by the cart API before you sign in.",
                 expiry: "Until cleared",
                 type: "localStorage",
               },
             ]}
           />
+          <p>
+            Your cart is not persisted on your device: cart items and
+            quantities live server-side and are managed through the cart API
+            using your session or customer account.
+          </p>
         </Section>
 
         <Section title="4. Third-Party Cookies">

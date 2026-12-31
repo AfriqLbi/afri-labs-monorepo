@@ -4,11 +4,9 @@ import { motion, AnimatePresence } from "motion/react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "@labi/shared/hooks/use-cart.tsx";
 import { useAuth } from "@labi/shared/hooks/use-auth.ts";
-import {
-  Authenticated,
-  Unauthenticated,
-} from "@labi/shared/components/providers/auth.tsx";
+import { Authenticated, Unauthenticated } from "@labi/shared/components/providers/auth.tsx";
 import CurrencySwitcher from "@/components/CurrencySwitcher.tsx";
+import CountryStoreSwitcher from "@/components/CountryStoreSwitcher.tsx";
 import { useCountry } from "@labi/shared/components/providers/country.tsx";
 import { useTranslation } from "react-i18next";
 
@@ -38,8 +36,7 @@ export default function Header() {
     { code: "ig", label: "IG" },
     { code: "ru", label: "RU" },
   ];
-  const activeLang =
-    LOCALES.find((l) => i18n.language.startsWith(l.code))?.code ?? "en";
+  const activeLang = LOCALES.find((l) => i18n.language.startsWith(l.code))?.code ?? "en";
   const [langMenuOpen, setLangMenuOpen] = useState(false);
 
   // Focus the input whenever the overlay opens
@@ -123,10 +120,7 @@ export default function Header() {
               </button>
               {langMenuOpen && (
                 <>
-                  <div
-                    className="fixed inset-0 z-[55]"
-                    onClick={() => setLangMenuOpen(false)}
-                  />
+                  <div className="fixed inset-0 z-[55]" onClick={() => setLangMenuOpen(false)} />
                   <div className="absolute right-0 top-full mt-2 z-[60] bg-background border border-border shadow-lg min-w-[80px]">
                     {LOCALES.map((l) => (
                       <button
@@ -149,6 +143,9 @@ export default function Header() {
                 </>
               )}
             </div>
+
+            {/* Country / store switcher */}
+            <CountryStoreSwitcher />
 
             {/* Account icon */}
             <Authenticated>

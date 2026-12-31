@@ -7,24 +7,33 @@
  * so catalogue, prices and delivery all follow the selected country/store.
  */
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { useStoreScope } from "./scope.tsx";
+import { COOKIE_NAMES, readCookie, writeCookie } from "../../lib/cookies.ts";
 
-const STORAGE_KEY = "labi_country";
+const STORAGE_KEY = COOKIE_NAMES.countryIso;
+const PREF_OPTS = {
+  maxAgeDays: 365,
+  category: "functional",
+} as const;
 const FALLBACK = "ng";
 
 function readStored(): string | null {
+  const fromCookie = readCookie(STORAGE_KEY);
+  if (fromCookie) return fromCookie;
   try {
     return localStorage.getItem(STORAGE_KEY);
   } catch {
     return null;
+  }
+}
+
+function writeStored(value: string): void {
+  try {
+    writeCookie(STORAGE_KEY, value, PREF_OPTS);
+    localStorage.setItem(STORAGE_KEY, value);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -44,11 +53,7 @@ const CountryContext = createContext<CountryContextValue | null>(null);
 export function CountryProvider({ children }: { children: ReactNode }) {
   const { countries, setCountryId } = useStoreScope();
 
-  const supported = new Set(
-    countries
-      .map((c) => (c.isoCode ?? "").toLowerCase())
-      .filter(Boolean),
-  );
+  const supported = new Set(countries.map((c) => (c.isoCode ?? "").toLowerCase()).filter(Boolean));
 
   const [countryCode, setCountryCode] = useState<string>(
     () => readFromPath() ?? readStored() ?? FALLBACK,
@@ -58,22 +63,14 @@ export function CountryProvider({ children }: { children: ReactNode }) {
     const fromPath = readFromPath();
     if (fromPath) {
       setCountryCode(fromPath);
-      try {
-        localStorage.setItem(STORAGE_KEY, fromPath);
-      } catch {
-        /* ignore */
-      }
+      writeStored(fromPath);
       return;
     }
     if (readStored()) return;
     const iso = countries[0]?.isoCode?.toLowerCase();
     if (iso) {
       setCountryCode(iso);
-      try {
-        localStorage.setItem(STORAGE_KEY, iso);
-      } catch {
-        /* ignore */
-      }
+      writeStored(iso);
     }
   }, [countries]);
 
@@ -81,14 +78,8 @@ export function CountryProvider({ children }: { children: ReactNode }) {
     (code: string) => {
       const lower = code.toLowerCase();
       setCountryCode(lower);
-      try {
-        localStorage.setItem(STORAGE_KEY, lower);
-      } catch {
-        /* ignore */
-      }
-      const match = countries.find(
-        (c) => c.isoCode?.toLowerCase() === lower,
-      );
+      writeStored(lower);
+      const match = countries.find((c) => c.isoCode?.toLowerCase() === lower);
       if (match) setCountryId(match.id);
     },
     [countries, setCountryId],

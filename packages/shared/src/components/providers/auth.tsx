@@ -3,8 +3,10 @@
  *
  * backend-v2 issues { accessToken, refreshToken } from POST /auth/login and
  * authenticates every protected route with an Authorization: Bearer header.
- * Customer and staff sessions live in separate localStorage namespaces
- * (labi_at / labi_admin_at) so both can coexist in one browser.
+ * Customer and staff sessions live in separate first-party cookie namespaces
+ * (labi_at / labi_admin_at — see lib/cookies.ts) so both can coexist in one
+ * browser. Profile and role caches stay in localStorage (no consent banner is
+ * shown for this internal data).
  *
  * The public surface matches the original provider exactly — user carries
  * { id, name, email, phone, role } — so no storefront or admin page changes.
@@ -41,6 +43,7 @@ import {
   userRole as v2UserRole,
   type AuthUser as V2AuthUser,
 } from "../../lib/api-v2.ts";
+import { COOKIE_NAMES, readCookie } from "../../lib/cookies.ts";
 
 // ── localStorage profile cache ───────────────────────────────────────────────
 
@@ -179,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeUser(USER_KEY, next);
     // Merge any guest cart built before signing in.
     try {
-      const storeId = localStorage.getItem("labi_store_id");
+      const storeId = readCookie(COOKIE_NAMES.storeId);
       if (storeId) await apiCart.merge(storeId);
     } catch {
       /* guest cart absent — fine */

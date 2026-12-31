@@ -9,7 +9,8 @@
  *   - the storefront picks the visitor's country (path /:country, stored
  *     choice, then the first enabled country) and its first active store;
  *   - the admin panel keeps a manually chosen country + store (persisted in
- *     localStorage) and exposes switchers for every operations screen.
+ *     functional cookies via lib/cookies.ts) and exposes switchers for every
+ *     operations screen.
  */
 
 import {
@@ -29,11 +30,37 @@ import {
   type SelectorCountry,
   type SelectorStore,
 } from "../../lib/api-v2.ts";
+import { COOKIE_NAMES, deleteCookie, readCookie, writeCookie } from "../../lib/cookies.ts";
 
-const KEYS = {
-  country: "labi_country_id",
-  store: "labi_store_id",
-};
+const PREF_OPTS = {
+  maxAgeDays: 365,
+  category: "functional",
+} as const;
+
+function readKey(name: string): string | null {
+  // Cookie first (migrated store), legacy localStorage second.
+  const fromCookie = readCookie(name);
+  if (fromCookie) return fromCookie;
+  try {
+    return localStorage.getItem(name);
+  } catch {
+    return null;
+  }
+}
+
+function writeKey(name: string, value: string | null): void {
+  try {
+    if (value) {
+      writeCookie(name, value, PREF_OPTS);
+      localStorage.setItem(name, value);
+    } else {
+      deleteCookie(name);
+      localStorage.removeItem(name);
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
 type ScopeValue = {
   companyId: string | null;
@@ -50,23 +77,6 @@ type ScopeValue = {
 };
 
 const ScopeContext = createContext<ScopeValue | null>(null);
-
-function readKey(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeKey(key: string, value: string | null): void {
-  try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
-  } catch {
-    /* ignore */
-  }
-}
 
 export function StoreScopeProvider({
   initialIsoCode,
@@ -88,11 +98,9 @@ export function StoreScopeProvider({
   const companyId = getCompanyId();
 
   const [countryId, setCountryIdState] = useState<string | null>(() =>
-    readKey(KEYS.country),
+    readKey(COOKIE_NAMES.countryId),
   );
-  const [storeId, setStoreIdState] = useState<string | null>(() =>
-    readKey(KEYS.store),
-  );
+  const [storeId, setStoreIdState] = useState<string | null>(() => readKey(COOKIE_NAMES.storeId));
 
   useEffect(() => {
     if (countries.length === 0) return;
@@ -104,19 +112,13 @@ export function StoreScopeProvider({
     // enabled country. No redirect, no URL rewriting — pages stay unchanged.
     const apply = (country: SelectorCountry) => {
       setCountryIdState(country.id);
-      writeKey(KEYS.country, country.id);
+      writeKey(COOKIE_NAMES.countryId, country.id);
       const firstStore = country.stores?.[0] ?? null;
       setStoreIdState(firstStore?.id ?? null);
-      writeKey(KEYS.store, firstStore?.id ?? null);
+      writeKey(COOKIE_NAMES.storeId, firstStore?.id ?? null);
     };
 
-    const storedIso = (() => {
-      try {
-        return localStorage.getItem("labi_country") ?? null;
-      } catch {
-        return null;
-      }
-    })();
+    const storedIso = readKey(COOKIE_NAMES.countryIso);
 
     const byStoredIso = storedIso
       ? countries.find((c) => c.isoCode?.toLowerCase() === storedIso)
@@ -127,9 +129,7 @@ export function StoreScopeProvider({
     }
 
     const byPathIso = initialIsoCode
-      ? countries.find(
-          (c) => c.isoCode?.toLowerCase() === initialIsoCode.toLowerCase(),
-        )
+      ? countries.find((c) => c.isoCode?.toLowerCase() === initialIsoCode.toLowerCase())
       : undefined;
     if (byPathIso) {
       apply(byPathIso);
@@ -147,9 +147,7 @@ export function StoreScopeProvider({
           const data = (await res.json()) as { country_code?: string };
           const iso = (data.country_code ?? "").toLowerCase();
           if (iso) {
-            detected = countries.find(
-              (c) => c.isoCode?.toLowerCase() === iso,
-            );
+            detected = countries.find((c) => c.isoCode?.toLowerCase() === iso);
           }
         }
       } catch {
@@ -174,18 +172,24 @@ export function StoreScopeProvider({
     return country.stores.find((s) => s.id === storeId) ?? country.stores[0] ?? null;
   }, [country, storeId]);
 
-  const setCountryId = useCallback((id: string) => {
-    setCountryIdState(id);
-    writeKey(KEYS.country, id);
-    const next = countries.find((c) => c.id === id);
-    const first = next?.stores?.[0]?.id ?? null;
-    setStoreIdState(first);
-    writeKey(KEYS.store, first);
-  }, [countries]);
+  const setCountryId = useCallback(
+    (id: string) => {
+      setCountryIdState(id);
+      writeKey(COOKIE_NAMES.countryId, id);
+      const next = countries.find((c) => c.id === id);
+      const first = next?.stores?.[0]?.id ?? null;
+      setStoreIdState(first);
+      writeKey(COOKIE_NAMES.storeId, first);
+      if (next?.isoCode) {
+        writeKey(COOKIE_NAMES.countryIso, next.isoCode.toLowerCase());
+      }
+    },
+    [countries],
+  );
 
   const setStoreId = useCallback((id: string) => {
     setStoreIdState(id);
-    writeKey(KEYS.store, id);
+    writeKey(COOKIE_NAMES.storeId, id);
   }, []);
 
   const value = useMemo<ScopeValue>(
@@ -202,25 +206,14 @@ export function StoreScopeProvider({
       setCountryId,
       setStoreId,
     }),
-    [
-      companyId,
-      countries,
-      country,
-      store,
-      isLoading,
-      setCountryId,
-      setStoreId,
-    ],
+    [companyId, countries, country, store, isLoading, setCountryId, setStoreId],
   );
 
-  return (
-    <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>
-  );
+  return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
 }
 
 export function useStoreScope(): ScopeValue {
   const ctx = useContext(ScopeContext);
-  if (!ctx)
-    throw new Error("useStoreScope must be used inside StoreScopeProvider");
+  if (!ctx) throw new Error("useStoreScope must be used inside StoreScopeProvider");
   return ctx;
 }

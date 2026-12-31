@@ -1,59 +1,101 @@
 /**
  * CookieConsent
  *
- * Shown once per browser until the user accepts or declines.
- * Consent state is stored in localStorage under "labi_cookie_consent"
- * (this is the ONLY thing we keep in localStorage — it is not a token or
- * personal data, just a UI preference flag).
+ * Shown once per browser until the user accepts, declines, or saves explicit
+ * preferences. Consent state lives in the essential `labi_consent` cookie
+ * (see packages/shared/src/lib/cookies.ts — the single cookie utility).
  *
- * "Accept" — sets consent to "accepted", hides the banner.
- * "Decline" — sets consent to "declined", hides the banner.
- *             We still use essential session cookies regardless (they are
- *             required for the site to function).
+ *   - "Accept All"     → functional: true,  analytics: true
+ *   - "Essential Only" → functional: false, analytics: false
+ *   - "Manage Preferences" expands an inline panel where Functional and
+ *     Analytics can be toggled individually; Essential stays locked on.
  */
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Link } from "react-router-dom";
 import { Cookie, X } from "lucide-react";
+import { getConsent, hasConsented, setConsent } from "@labi/shared/lib/cookies";
 
-const CONSENT_KEY = "labi_cookie_consent";
+type Toggles = { functional: boolean; analytics: boolean };
 
-type ConsentValue = "accepted" | "declined" | null;
-
-function getStoredConsent(): ConsentValue {
-  try {
-    return (localStorage.getItem(CONSENT_KEY) as ConsentValue) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function setStoredConsent(value: "accepted" | "declined") {
-  try {
-    localStorage.setItem(CONSENT_KEY, value);
-  } catch {
-    // Private browsing / quota exceeded — fail silently
-  }
+function Toggle({
+  label,
+  description,
+  checked,
+  locked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  locked?: boolean;
+  onChange?: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={() => onChange?.(!checked)}
+      className="w-full flex items-start justify-between gap-4 py-2.5 border-b border-border/40 last:border-b-0 cursor-pointer disabled:cursor-default text-left"
+      aria-pressed={checked}
+    >
+      <span>
+        <span
+          className="block text-[10px] tracking-[0.2em] uppercase text-foreground font-semibold"
+          style={{ fontFamily: "'Montserrat', sans-serif" }}
+        >
+          {label}
+        </span>
+        <span
+          className="block text-xs font-light text-muted-foreground leading-relaxed mt-1"
+          style={{ fontFamily: "'Cormorant Garamond', serif" }}
+        >
+          {description}
+        </span>
+      </span>
+      <span
+        className={`shrink-0 mt-0.5 w-8 h-4 border flex items-center px-0.5 transition-colors ${
+          checked ? "border-primary" : "border-border"
+        }`}
+      >
+        <span
+          className={`w-3 h-3 transition-transform ${
+            checked ? "translate-x-4 bg-primary" : "translate-x-0 bg-muted-foreground/40"
+          }`}
+        />
+      </span>
+    </button>
+  );
 }
 
 export function CookieConsent() {
   const [visible, setVisible] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [prefs, setPrefs] = useState<Toggles>(() => {
+    const consent = getConsent();
+    return { functional: consent.functional, analytics: consent.analytics };
+  });
 
   useEffect(() => {
     // Short delay so it doesn't flash during SSR hydration or initial paint
     const t = setTimeout(() => {
-      if (getStoredConsent() === null) setVisible(true);
+      if (!hasConsented()) setVisible(true);
     }, 1200);
     return () => clearTimeout(t);
   }, []);
 
-  const accept = () => {
-    setStoredConsent("accepted");
+  const acceptAll = () => {
+    setConsent({ functional: true, analytics: true });
     setVisible(false);
   };
 
-  const decline = () => {
-    setStoredConsent("declined");
+  const essentialOnly = () => {
+    setConsent({ functional: false, analytics: false });
+    setVisible(false);
+  };
+
+  const savePreferences = () => {
+    setConsent({ functional: prefs.functional, analytics: prefs.analytics });
     setVisible(false);
   };
 
@@ -95,7 +137,7 @@ export function CookieConsent() {
                   </p>
                 </div>
                 <button
-                  onClick={decline}
+                  onClick={essentialOnly}
                   className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
                   aria-label="Dismiss"
                 >
@@ -108,10 +150,54 @@ export function CookieConsent() {
                 className="text-sm font-light text-muted-foreground leading-relaxed mb-5"
                 style={{ fontFamily: "'Cormorant Garamond', serif" }}
               >
-                We use <strong className="text-foreground font-normal">essential cookies</strong> to
-                keep your session secure and your cart intact. We also use analytics
-                cookies to understand how you shop so we can make LABI better.
+                We use <strong className="text-foreground font-normal">essential cookies</strong>{" "}
+                (always on) to keep your session secure and your cart intact.{" "}
+                <strong className="text-foreground font-normal">Functional cookies</strong> (opt-in)
+                remember your country, store and currency preferences.{" "}
+                <strong className="text-foreground font-normal">Analytics cookies</strong> (opt-in)
+                collect GA4 usage data so we can make LABI better.
               </p>
+
+              {/* Manage preferences — inline expansion */}
+              <AnimatePresence initial={false}>
+                {expanded && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
+                    className="overflow-hidden mb-5"
+                  >
+                    <div className="border-t border-border/40 pt-2">
+                      <Toggle
+                        label="Essential"
+                        description="Session security and cart — always on, required for the site to function."
+                        checked
+                        locked
+                      />
+                      <Toggle
+                        label="Functional"
+                        description="Remembers your country, store and currency preferences."
+                        checked={prefs.functional}
+                        onChange={(next) => setPrefs((p) => ({ ...p, functional: next }))}
+                      />
+                      <Toggle
+                        label="Analytics"
+                        description="GA4 usage data — helps us understand how the site is used."
+                        checked={prefs.analytics}
+                        onChange={(next) => setPrefs((p) => ({ ...p, analytics: next }))}
+                      />
+                    </div>
+                    <button
+                      onClick={savePreferences}
+                      className="w-full mt-4 bg-primary text-primary-foreground py-3 text-[10px] tracking-[0.2em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer"
+                      style={{ fontFamily: "'Montserrat', sans-serif" }}
+                    >
+                      Save Preferences
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <p
                 className="text-[10px] text-muted-foreground/70 mb-5 leading-relaxed"
@@ -127,22 +213,34 @@ export function CookieConsent() {
               </p>
 
               {/* Actions */}
-              <div className="flex gap-3">
+              {!expanded && (
+                <div className="flex gap-3">
+                  <button
+                    onClick={acceptAll}
+                    className="flex-1 bg-primary text-primary-foreground py-3 text-[10px] tracking-[0.2em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer"
+                    style={{ fontFamily: "'Montserrat', sans-serif" }}
+                  >
+                    Accept All
+                  </button>
+                  <button
+                    onClick={essentialOnly}
+                    className="flex-1 border border-border text-muted-foreground py-3 text-[10px] tracking-[0.2em] uppercase hover:border-foreground/40 hover:text-foreground transition-colors cursor-pointer"
+                    style={{ fontFamily: "'Montserrat', sans-serif" }}
+                  >
+                    Essential Only
+                  </button>
+                </div>
+              )}
+
+              {!expanded && (
                 <button
-                  onClick={accept}
-                  className="flex-1 bg-primary text-primary-foreground py-3 text-[10px] tracking-[0.2em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer"
+                  onClick={() => setExpanded(true)}
+                  className="mt-4 w-full text-[10px] tracking-[0.2em] uppercase text-muted-foreground hover:text-primary transition-colors cursor-pointer underline underline-offset-4"
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
-                  Accept All
+                  Manage Preferences
                 </button>
-                <button
-                  onClick={decline}
-                  className="flex-1 border border-border text-muted-foreground py-3 text-[10px] tracking-[0.2em] uppercase hover:border-foreground/40 hover:text-foreground transition-colors cursor-pointer"
-                  style={{ fontFamily: "'Montserrat', sans-serif" }}
-                >
-                  Essential Only
-                </button>
-              </div>
+              )}
             </div>
           </motion.div>
         </>

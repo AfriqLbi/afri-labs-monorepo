@@ -7,6 +7,8 @@
  * unconditionally from anywhere in the app.
  */
 
+import { getConsent } from "./cookies.ts";
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type GtagFn = (...args: any[]) => void;
 
@@ -18,7 +20,12 @@ declare global {
 }
 
 const GA_ID = import.meta.env.VITE_GA_MEASUREMENT_ID as string | undefined;
-const ENABLED = !!GA_ID && typeof window !== "undefined" && !!window.gtag;
+const ENABLED =
+  !!GA_ID &&
+  typeof window !== "undefined" &&
+  !!window.gtag &&
+  // Analytics is opt-in: GA4 only fires once the consent cookie grants it.
+  getConsent().analytics;
 
 // ── Core ──────────────────────────────────────────────────────────────────────
 
@@ -69,11 +76,7 @@ export function addToCart(item: GtagItem): void {
 }
 
 /** Begin checkout. */
-export function beginCheckout(
-  items: GtagItem[],
-  value: number,
-  currency = "NGN",
-): void {
+export function beginCheckout(items: GtagItem[], value: number, currency = "NGN"): void {
   track("begin_checkout", { currency, value, items });
 }
 
