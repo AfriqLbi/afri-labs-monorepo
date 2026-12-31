@@ -40,7 +40,8 @@ export function setCompanyId(id: string | null): void {
   try {
     if (id) {
       writeCookie(COMPANY_KEY, id, { maxAgeDays: 365, category: "functional" });
-      localStorage.setItem(COMPANY_KEY, id);
+      // Cookie is the persisted store now; drop the legacy localStorage twin.
+      localStorage.removeItem(COMPANY_KEY);
     } else {
       deleteCookie(COMPANY_KEY);
       localStorage.removeItem(COMPANY_KEY);

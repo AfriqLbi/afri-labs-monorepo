@@ -16,7 +16,7 @@
 
 export type CurrencyRate = {
   currency: string;
-  rate: number;   // 1 NGN = rate units of currency
+  rate: number; // 1 NGN = rate units of currency
   symbol: string;
   flag: string;
 };
@@ -49,21 +49,18 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
 
 /** Fallback rates (1 NGN = X) used before the API responds. */
 export const FALLBACK_RATES: CurrencyRate[] = [
-  { currency: "NGN", rate: 1,          symbol: "₦",   flag: "🇳🇬" },
-  { currency: "USD", rate: 1 / 1550,   symbol: "$",   flag: "🇺🇸" },
-  { currency: "GBP", rate: 1 / 1980,   symbol: "£",   flag: "🇬🇧" },
-  { currency: "EUR", rate: 1 / 1700,   symbol: "€",   flag: "🇪🇺" },
-  { currency: "GHS", rate: 1 / 118,    symbol: "GH₵", flag: "🇬🇭" },
-  { currency: "KES", rate: 1 / 12,     symbol: "KSh", flag: "🇰🇪" },
-  { currency: "ZAR", rate: 1 / 85,     symbol: "R",   flag: "🇿🇦" },
+  { currency: "NGN", rate: 1, symbol: "₦", flag: "🇳🇬" },
+  { currency: "USD", rate: 1 / 1550, symbol: "$", flag: "🇺🇸" },
+  { currency: "GBP", rate: 1 / 1980, symbol: "£", flag: "🇬🇧" },
+  { currency: "EUR", rate: 1 / 1700, symbol: "€", flag: "🇪🇺" },
+  { currency: "GHS", rate: 1 / 118, symbol: "GH₵", flag: "🇬🇭" },
+  { currency: "KES", rate: 1 / 12, symbol: "KSh", flag: "🇰🇪" },
+  { currency: "ZAR", rate: 1 / 85, symbol: "R", flag: "🇿🇦" },
 ];
 
 // ── Pure helpers ───────────────────────────────────────────────────────────────
 
-export function getRateForCurrency(
-  rates: CurrencyRate[],
-  currency: string,
-): CurrencyRate {
+export function getRateForCurrency(rates: CurrencyRate[], currency: string): CurrencyRate {
   return (
     rates.find((r) => r.currency === currency) ??
     FALLBACK_RATES.find((r) => r.currency === currency) ??
@@ -104,10 +101,7 @@ export function formatAmount(
  * @param minorAmount - Amount in the currency's minor unit
  * @param currency    - ISO 4217 code
  */
-export function formatMinorUnits(
-  minorAmount: number,
-  currency: string,
-): string {
+export function formatMinorUnits(minorAmount: number, currency: string): string {
   const symbol = CURRENCY_SYMBOLS[currency] ?? currency;
   const decimals = CURRENCY_DECIMALS[currency] ?? 2;
   const displayAmount = minorAmount / 100;
@@ -117,22 +111,29 @@ export function formatMinorUnits(
   })}`;
 }
 
+import { COOKIE_NAMES, deleteCookie, readCookie, writeCookie } from "./cookies.ts";
+
 /**
- * Reads the labi_currency cookie without React.
- * Used on first render before the CurrencyProvider mounts.
+ * Reads the labi_currency preference cookie without React.
+ * Used on first render before the CurrencyProvider mounts. Thin wrapper over
+ * lib/cookies.ts — the single cookie read/write path.
  */
 export function readCurrencyCookie(): string | null {
-  if (typeof document === "undefined") return null;
-  const match = document.cookie.match(/(?:^|;\s*)labi_currency=([^;]+)/);
-  return match ? decodeURIComponent(match[1]) : null;
+  return readCookie(COOKIE_NAMES.currency);
 }
 
 /**
- * Writes the labi_currency cookie.
- * SameSite=Lax, NOT HttpOnly (UI preference, not a security token).
+ * Writes the labi_currency preference cookie (functional category — only
+ * written when the visitor granted functional consent).
  */
 export function writeCurrencyCookie(code: string): void {
-  if (typeof document === "undefined") return;
-  const maxAge = 30 * 24 * 60 * 60; // 30 days
-  document.cookie = `labi_currency=${encodeURIComponent(code)}; max-age=${maxAge}; path=/; SameSite=Lax`;
+  writeCookie(COOKIE_NAMES.currency, code, {
+    maxAgeDays: 365,
+    category: "functional",
+  });
+}
+
+/** Clears the labi_currency preference cookie. */
+export function deleteCurrencyCookie(): void {
+  deleteCookie(COOKIE_NAMES.currency);
 }

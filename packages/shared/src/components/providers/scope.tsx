@@ -52,7 +52,9 @@ function writeKey(name: string, value: string | null): void {
   try {
     if (value) {
       writeCookie(name, value, PREF_OPTS);
-      localStorage.setItem(name, value);
+      // Consent-gated cookie is now the only store; drop the legacy
+      // localStorage twin so a stale value can never resurface.
+      localStorage.removeItem(name);
     } else {
       deleteCookie(name);
       localStorage.removeItem(name);

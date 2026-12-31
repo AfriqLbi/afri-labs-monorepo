@@ -16,23 +16,20 @@ export default function CookiePolicyPage() {
       />
       <Header />
       <LegalLayout title="Cookie Policy" lastUpdated={LAST_UPDATED}>
-
         <Section title="1. What Are Cookies?">
           <p>
-            Cookies are small text files that a website places on your device
-            when you visit. They are widely used to make websites work
-            efficiently and to provide information to website owners. Similar
-            technologies — such as localStorage and sessionStorage — work in
+            Cookies are small text files that a website places on your device when you visit. They
+            are widely used to make websites work efficiently and to provide information to website
+            owners. Similar technologies — such as localStorage and sessionStorage — work in
             comparable ways and are covered by this policy.
           </p>
         </Section>
 
         <Section title="2. How LÁBí Uses Cookies">
           <p>
-            We use cookies for three purposes: to make the Site work correctly
-            (strictly necessary), to remember your preferences (functional),
-            and to understand how customers use the Site so we can improve it
-            (analytics). We do not use cookies to serve you advertising on
+            We use cookies for three purposes: to make the Site work correctly (strictly necessary),
+            to remember your preferences (functional), and to understand how customers use the Site
+            so we can improve it (analytics). We do not use cookies to serve you advertising on
             other websites.
           </p>
         </Section>
@@ -53,7 +50,7 @@ export default function CookiePolicyPage() {
                 name: "labi_at",
                 purpose:
                   "Stores your short-lived authentication access token so signed-in API requests can be authorised.",
-                expiry: "15 minutes",
+                expiry: "1 day",
                 type: "First-party cookie",
               },
               {
@@ -67,7 +64,7 @@ export default function CookiePolicyPage() {
                 name: "labi_admin_at",
                 purpose:
                   "Admin-panel access token. Only set when you log in to the admin dashboard.",
-                expiry: "15 minutes",
+                expiry: "1 day",
                 type: "First-party cookie",
               },
               {
@@ -108,7 +105,7 @@ export default function CookiePolicyPage() {
           />
           <CookieTable
             title="Local Storage (not cookies)"
-            description="We keep two small config/session values in browser localStorage. They are not tracking data. localStorage is cleared when you clear your browser data."
+            description="We keep a small number of config, session and guest-checkout values in browser localStorage so the Site works without an account. They are not tracking data. localStorage is cleared when you clear your browser data."
             cookies={[
               {
                 name: "labi_company_id",
@@ -119,100 +116,99 @@ export default function CookiePolicyPage() {
               },
               {
                 name: "labi_session_id",
+                purpose: "Random guest session identifier used by the cart API before you sign in.",
+                expiry: "Until cleared",
+                type: "localStorage",
+              },
+              {
+                name: "labi_guest_jwt",
                 purpose:
-                  "Random guest session identifier used by the cart API before you sign in.",
+                  "Guest order-tracking token issued at guest checkout so you can follow that order without creating an account.",
+                expiry: "Until cleared",
+                type: "localStorage",
+              },
+              {
+                name: "labi_cart_meta",
+                purpose:
+                  "Display metadata for the cart drawer (product name, image, price, size and colour per variant), so the cart can render without extra catalogue requests.",
                 expiry: "Until cleared",
                 type: "localStorage",
               },
             ]}
           />
           <p>
-            Your cart is not persisted on your device: cart items and
-            quantities live server-side and are managed through the cart API
-            using your session or customer account.
+            Your cart itself is not persisted on your device: cart items and quantities live
+            server-side and are managed through the cart API using your session or customer account.
+            The only cart-related value kept locally is the display cache listed above (
+            <code>labi_cart_meta</code>).
           </p>
         </Section>
 
         <Section title="4. Third-Party Cookies">
           <p>
-            Some third-party services integrated into the Site may set their
-            own cookies. We do not control these and they are governed by each
-            provider's own privacy and cookie policies:
+            Some third-party services integrated into the Site may set their own cookies. We do not
+            control these and they are governed by each provider's own privacy and cookie policies:
           </p>
           <ul>
             <li>
-              <strong>Paystack / Flutterwave / Stripe</strong> — payment
-              processing. These providers may set session cookies on their
-              hosted payment pages.
+              <strong>Paystack / Flutterwave / Stripe</strong> — payment processing. These providers
+              may set session cookies on their hosted payment pages.
             </li>
             <li>
-              <strong>Cloudinary</strong> — image delivery CDN. May set
-              performance cookies on image requests.
+              <strong>Cloudinary</strong> — image delivery CDN. May set performance cookies on image
+              requests.
             </li>
           </ul>
           <p>
-            We do not integrate advertising networks, retargeting pixels
-            (Facebook Pixel, Google Ads, etc.), or social-media tracking
-            scripts.
+            We do not integrate advertising networks, retargeting pixels (Facebook Pixel, Google
+            Ads, etc.), or social-media tracking scripts.
           </p>
         </Section>
 
         <Section title="5. Managing Cookies">
-          <p>
-            Most browsers let you refuse or delete cookies via their settings:
-          </p>
+          <p>Most browsers let you refuse or delete cookies via their settings:</p>
           <ul>
             <li>
-              <strong>Chrome:</strong> Settings → Privacy and security →
-              Cookies and other site data
+              <strong>Chrome:</strong> Settings → Privacy and security → Cookies and other site data
             </li>
             <li>
-              <strong>Firefox:</strong> Settings → Privacy & Security →
-              Cookies and Site Data
+              <strong>Firefox:</strong> Settings → Privacy & Security → Cookies and Site Data
             </li>
             <li>
-              <strong>Safari:</strong> Preferences → Privacy → Manage Website
-              Data
+              <strong>Safari:</strong> Preferences → Privacy → Manage Website Data
             </li>
             <li>
               <strong>Edge:</strong> Settings → Cookies and site permissions
             </li>
           </ul>
           <p>
-            If you disable strictly necessary cookies, parts of the Site will
-            not function — for example, you will not be able to log in or
-            complete checkout. Disabling functional cookies means we cannot
-            remember your currency preference.
+            If you disable strictly necessary cookies, parts of the Site will not function — for
+            example, you will not be able to log in or complete checkout. Disabling functional
+            cookies means we cannot remember your currency preference.
           </p>
           <p>
-            You can also clear localStorage and sessionStorage from your
-            browser's developer tools (Application tab) or by clearing all
-            browser data.
+            You can also clear localStorage and sessionStorage from your browser's developer tools
+            (Application tab) or by clearing all browser data.
           </p>
         </Section>
 
         <Section title="6. Your Currency Preference">
           <p>
-            On your first visit, we detect your location using your IP address
-            (see our{" "}
-            <a
-              href="/legal/privacy"
-              className="text-primary underline underline-offset-2"
-            >
+            On your first visit, we detect your location using your IP address (see our{" "}
+            <a href="/legal/privacy" className="text-primary underline underline-offset-2">
               Privacy Policy
             </a>
-            ) and set a default display currency. When you change currency
-            manually, your choice is stored in the <code>labi_currency</code>{" "}
-            cookie. We do not use this cookie for tracking — it exists solely
-            to avoid repeating the geo-detection call on every page load.
+            ) and set a default display currency. When you change currency manually, your choice is
+            stored in the <code>labi_currency</code> cookie. We do not use this cookie for tracking
+            — it exists solely to avoid repeating the geo-detection call on every page load.
           </p>
         </Section>
 
         <Section title="7. Changes to This Policy">
           <p>
-            We may update this Cookie Policy to reflect changes in the
-            technologies we use or in applicable laws. We will update the
-            "Last updated" date at the top of this page when we do so.
+            We may update this Cookie Policy to reflect changes in the technologies we use or in
+            applicable laws. We will update the "Last updated" date at the top of this page when we
+            do so.
           </p>
         </Section>
 
@@ -228,7 +224,6 @@ export default function CookiePolicyPage() {
             .
           </p>
         </Section>
-
       </LegalLayout>
       <Footer />
     </div>
@@ -237,13 +232,7 @@ export default function CookiePolicyPage() {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-4">
       <h2
@@ -252,9 +241,7 @@ function Section({
       >
         {title}
       </h2>
-      <div className="space-y-3 text-muted-foreground leading-relaxed text-sm">
-        {children}
-      </div>
+      <div className="space-y-3 text-muted-foreground leading-relaxed text-sm">{children}</div>
     </section>
   );
 }
@@ -306,12 +293,8 @@ function CookieTable({
                   {c.name}
                 </td>
                 <td className="py-2 pr-4 text-muted-foreground">{c.purpose}</td>
-                <td className="py-2 pr-4 text-muted-foreground whitespace-nowrap">
-                  {c.expiry}
-                </td>
-                <td className="py-2 text-muted-foreground whitespace-nowrap">
-                  {c.type}
-                </td>
+                <td className="py-2 pr-4 text-muted-foreground whitespace-nowrap">{c.expiry}</td>
+                <td className="py-2 text-muted-foreground whitespace-nowrap">{c.type}</td>
               </tr>
             ))}
           </tbody>

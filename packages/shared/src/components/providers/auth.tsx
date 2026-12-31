@@ -45,6 +45,17 @@ import {
 } from "../../lib/api-v2.ts";
 import { COOKIE_NAMES, readCookie } from "../../lib/cookies.ts";
 
+/** Store preference read order: functional cookie first, legacy localStorage second. */
+function readStoredStoreId(): string | null {
+  const fromCookie = readCookie(COOKIE_NAMES.storeId);
+  if (fromCookie) return fromCookie;
+  try {
+    return localStorage.getItem(COOKIE_NAMES.storeId);
+  } catch {
+    return null;
+  }
+}
+
 // ── localStorage profile cache ───────────────────────────────────────────────
 
 const USER_KEY = "labi_user";
@@ -180,9 +191,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!next) throw new Error("Signed in, but the profile was empty.");
     setUser(next);
     writeUser(USER_KEY, next);
-    // Merge any guest cart built before signing in.
+    // Merge any guest cart built before signing in. Read the store preference
+    // the same way the scope provider does — cookie first, legacy localStorage
+    // second — so the merge works even without functional consent.
     try {
-      const storeId = readCookie(COOKIE_NAMES.storeId);
+      const storeId = readStoredStoreId();
       if (storeId) await apiCart.merge(storeId);
     } catch {
       /* guest cart absent — fine */

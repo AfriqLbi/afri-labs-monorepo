@@ -28,10 +28,7 @@
       property="og:description"
       content="Contemporary African fashion rooted in heritage craft. Handwoven Aṣọ-Òkè, FÌLÁ, and modern African pieces made in Ilorin, Nigeria — worn around the world."
     />
-    <meta
-      property="og:image"
-      content="https://labiafrica.com/og-image-1200x630.png"
-    />
+    <meta property="og:image" content="https://labiafrica.com/og-image-1200x630.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
@@ -49,10 +46,7 @@
       name="twitter:description"
       content="Contemporary African fashion rooted in heritage craft. Handwoven Aṣọ-Òkè and modern African pieces made in Ilorin, Nigeria."
     />
-    <meta
-      name="twitter:image"
-      content="https://labiafrica.com/og-image-1200x630.png"
-    />
+    <meta name="twitter:image" content="https://labiafrica.com/og-image-1200x630.png" />
     <meta name="twitter:image:alt" content="LÁBí African Fashion" />
 
     <!-- ── Favicon ──────────────────────────────────────────────────────────── -->
@@ -62,20 +56,13 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <link
-      rel="apple-touch-icon"
-      sizes="1024x1024"
-      href="/apple-touch-icon-1024.png"
-    />
+    <link rel="apple-touch-icon" sizes="1024x1024" href="/apple-touch-icon-1024.png" />
     <link rel="manifest" href="/site.webmanifest" />
 
     <!-- ── iOS PWA ─────────────────────────────────────────────────────────── -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="LÁBí" />
-    <meta
-      name="apple-mobile-web-app-status-bar-style"
-      content="black"
-    />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="theme-color" content="#FED700" />
 
     <!-- ── iOS startup images (one per device size) ───────────────────────── -->
@@ -390,32 +377,15 @@
       try {
         let theme = localStorage.getItem("theme");
         if (theme === "system" || !theme) {
-          theme = window.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light";
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         }
         document.documentElement.classList.add(theme);
       } catch (e) {}
     </script>
 
     <!-- ── Google Analytics 4 ─────────────────────────────────────────────── -->
-    <!-- Vite replaces %VITE_GA_MEASUREMENT_ID% at build time. If the env var
-         is empty the src stays blank and gtag never initialises. -->
-    <script
-      async
-      src="https://www.googletagmanager.com/gtag/js?id=%VITE_GA_MEASUREMENT_ID%"
-    ></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag() {
-        dataLayer.push(arguments);
-      }
-      window.gtag = gtag;
-      gtag("js", new Date());
-      gtag("config", "%VITE_GA_MEASUREMENT_ID%", {
-        send_page_view: false, // we send page_view manually on route changes
-      });
-    </script>
+    <!-- The gtag script is NOT loaded here. lib/analytics.ts injects it only
+         after the visitor grants analytics consent (labi_consent cookie). -->
   </head>
   <body>
     <div id="root"></div>

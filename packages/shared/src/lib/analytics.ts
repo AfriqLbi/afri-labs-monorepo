@@ -1,10 +1,12 @@
 /**
- * Google Analytics 4 utility — thin typed wrapper around gtag().
+ * Google Analytics 4 utility — consent-gated loader + typed gtag wrapper.
  *
- * If VITE_GA_MEASUREMENT_ID is empty, the gtag script in index.html
- * loads with a blank ID and never initialises. Every function below
- * checks for `window.gtag` before calling, so it is safe to call
- * unconditionally from anywhere in the app.
+ * The gtag script is never injected from index.html: initGtag() appends it
+ * only after the visitor grants analytics consent (the labi_consent cookie —
+ * see lib/cookies.ts). track()/pageView() re-check consent on every call, so
+ * granting analytics mid-session starts collection with the next event, and
+ * withholding consent keeps the third-party script entirely unloaded. With an
+ * empty VITE_GA_MEASUREMENT_ID nothing loads at all.
  */
 
 import { getConsent } from "./cookies.ts";
@@ -20,25 +22,50 @@ declare global {
 }
 
 const GA_ID = import.meta.env.VITE_GA_MEASUREMENT_ID as string | undefined;
-const ENABLED =
-  !!GA_ID &&
-  typeof window !== "undefined" &&
-  !!window.gtag &&
-  // Analytics is opt-in: GA4 only fires once the consent cookie grants it.
-  getConsent().analytics;
+
+let gtagLoaded = false;
+
+function analyticsConsented(): boolean {
+  return getConsent().analytics;
+}
+
+/**
+ * Loads the GA4 script and sends the config ping — but only once, and only
+ * when a measurement id exists and analytics consent has been granted.
+ */
+export function initGtag(): void {
+  if (gtagLoaded || !GA_ID || !analyticsConsented()) return;
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  gtagLoaded = true;
+  window.dataLayer = window.dataLayer ?? [];
+  const gtag: GtagFn = (...args) => {
+    window.dataLayer?.push(args);
+  };
+  window.gtag = gtag;
+  gtag("js", new Date());
+  gtag("config", GA_ID, {
+    send_page_view: false, // we send page_view manually on route changes
+  });
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`;
+  document.head.appendChild(script);
+}
 
 // ── Core ──────────────────────────────────────────────────────────────────────
 
-/** Send a GA4 event. No-op when GA is disabled or gtag isn't loaded. */
+/** Send a GA4 event. No-op when GA is disabled, unconsented or gtag isn't loaded. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function track(eventName: string, params?: Record<string, any>): void {
-  if (!ENABLED || !window.gtag) return;
+  initGtag();
+  if (!GA_ID || !analyticsConsented() || !window.gtag) return;
   window.gtag("event", eventName, params);
 }
 
 /** Manually send a page_view (used by the route-change hook). */
 export function pageView(path: string, title?: string): void {
-  if (!ENABLED || !window.gtag) return;
+  initGtag();
+  if (!GA_ID || !analyticsConsented() || !window.gtag) return;
   window.gtag("event", "page_view", {
     page_path: path,
     page_title: title,

@@ -37,8 +37,7 @@ export const COOKIE_NAMES = {
   adminRefresh: "labi_admin_rt",
 } as const;
 
-const IS_ADMIN_APP =
-  (import.meta.env.VITE_APP_ROLE as string | undefined) === "admin";
+const IS_ADMIN_APP = (import.meta.env.VITE_APP_ROLE as string | undefined) === "admin";
 
 // ── Consent ──────────────────────────────────────────────────────────────────
 
@@ -58,11 +57,27 @@ export function getConsent(): ConsentState {
 }
 
 export function setConsent(state: Omit<ConsentState, "essential">): void {
-  writeCookie(
-    COOKIE_NAMES.consent,
-    JSON.stringify({ essential: true, ...state }),
-    { maxAgeDays: 365, category: "essential" },
-  );
+  writeCookie(COOKIE_NAMES.consent, JSON.stringify({ essential: true, ...state }), {
+    maxAgeDays: 365,
+    category: "essential",
+  });
+  // Withdrawing functional consent must also clear any preference cookies
+  // (and their legacy localStorage twins) written under an earlier grant.
+  if (!state.functional) {
+    for (const name of [
+      COOKIE_NAMES.countryId,
+      COOKIE_NAMES.storeId,
+      COOKIE_NAMES.countryIso,
+      COOKIE_NAMES.currency,
+    ]) {
+      deleteCookie(name);
+      try {
+        localStorage.removeItem(name);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 }
 
 export function hasConsented(): boolean {
@@ -106,17 +121,12 @@ function categoryPermitted(category: CookieCategory): boolean {
   return category === "functional" ? consent.functional : consent.analytics;
 }
 
-export function writeCookie(
-  name: string,
-  value: string,
-  opts: WriteCookieOpts,
-): void {
+export function writeCookie(name: string, value: string, opts: WriteCookieOpts): void {
   if (!categoryPermitted(opts.category)) return;
   if (typeof document === "undefined") return;
   try {
     const secure =
-      opts.secure ??
-      (typeof location !== "undefined" && location.protocol === "https:");
+      opts.secure ?? (typeof location !== "undefined" && location.protocol === "https:");
     const maxAge = Math.max(0, Math.round(opts.maxAgeDays * 86_400));
     const parts = [
       `${name}=${encodeURIComponent(value)}`,

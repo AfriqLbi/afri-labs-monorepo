@@ -28,17 +28,15 @@ import {
   FALLBACK_RATES,
   readCurrencyCookie,
   writeCurrencyCookie,
+  deleteCurrencyCookie,
 } from "./currency";
+import { setConsent } from "./cookies";
 import { formatPrice } from "./products";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Computes chargeTotal the same way OrderService does. */
-function computeChargeTotal(
-  ngnTotal: number,
-  fxRate: number,
-  fxBuffer: number,
-): number {
+function computeChargeTotal(ngnTotal: number, fxRate: number, fxBuffer: number): number {
   return Math.ceil(ngnTotal * fxRate * (1 + fxBuffer / 100));
 }
 
@@ -85,9 +83,7 @@ describe("Property 1: chargeTotal formula always produces a positive integer", (
     const withBuffer = computeChargeTotal(ngnTotal, rate, 20);
     const withoutBuffer = computeChargeTotal(ngnTotal, rate, 0);
     // With 20% buffer the charge should not exceed 1.21x (ceil can add at most 1)
-    expect(withBuffer).toBeLessThanOrEqual(
-      Math.round(withoutBuffer * 1.21) + 1,
-    );
+    expect(withBuffer).toBeLessThanOrEqual(Math.round(withoutBuffer * 1.21) + 1);
   });
 });
 
@@ -163,6 +159,9 @@ describe("formatMinorUnits()", () => {
 
 describe("readCurrencyCookie() / writeCurrencyCookie()", () => {
   it("writeCurrencyCookie sets a labi_currency cookie readable by readCurrencyCookie", () => {
+    // Functional cookies are consent-gated — grant functional consent first.
+    setConsent({ functional: true, analytics: false });
+    deleteCurrencyCookie();
     writeCurrencyCookie("USD");
     const result = readCurrencyCookie();
     expect(result).toBe("USD");
@@ -175,8 +174,16 @@ describe("readCurrencyCookie() / writeCurrencyCookie()", () => {
   });
 
   it("readCurrencyCookie returns null when no cookie is set", () => {
-    // Clear the cookie
-    document.cookie = "labi_currency=; max-age=0; path=/";
+    deleteCurrencyCookie();
     expect(readCurrencyCookie()).toBeNull();
+  });
+
+  it("writeCurrencyCookie is a no-op without functional consent", () => {
+    deleteCurrencyCookie();
+    setConsent({ functional: false, analytics: false });
+    writeCurrencyCookie("USD");
+    expect(readCurrencyCookie()).toBeNull();
+    // Restore the grant so later suites see a deterministic consent state.
+    setConsent({ functional: true, analytics: false });
   });
 });

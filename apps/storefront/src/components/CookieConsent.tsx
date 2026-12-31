@@ -15,6 +15,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Link } from "react-router-dom";
 import { Cookie, X } from "lucide-react";
 import { getConsent, hasConsented, setConsent } from "@labi/shared/lib/cookies";
+import { initGtag } from "@labi/shared/lib/analytics";
 
 type Toggles = { functional: boolean; analytics: boolean };
 
@@ -84,19 +85,24 @@ export function CookieConsent() {
     return () => clearTimeout(t);
   }, []);
 
-  const acceptAll = () => {
-    setConsent({ functional: true, analytics: true });
+  const applyConsent = (toggles: Toggles) => {
+    setConsent({ functional: toggles.functional, analytics: toggles.analytics });
+    // Load GA4 immediately when analytics is granted, instead of waiting
+    // for the next route change to call pageView().
+    if (toggles.analytics) initGtag();
     setVisible(false);
+  };
+
+  const acceptAll = () => {
+    applyConsent({ functional: true, analytics: true });
   };
 
   const essentialOnly = () => {
-    setConsent({ functional: false, analytics: false });
-    setVisible(false);
+    applyConsent({ functional: false, analytics: false });
   };
 
   const savePreferences = () => {
-    setConsent({ functional: prefs.functional, analytics: prefs.analytics });
-    setVisible(false);
+    applyConsent(prefs);
   };
 
   return (

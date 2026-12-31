@@ -31,7 +31,8 @@ function readStored(): string | null {
 function writeStored(value: string): void {
   try {
     writeCookie(STORAGE_KEY, value, PREF_OPTS);
-    localStorage.setItem(STORAGE_KEY, value);
+    // Cookie is the only store now; drop the legacy localStorage twin.
+    localStorage.removeItem(STORAGE_KEY);
   } catch {
     /* ignore */
   }
