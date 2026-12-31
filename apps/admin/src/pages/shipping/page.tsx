@@ -38,7 +38,6 @@ import {
   useAdminUpdateShippingSettings,
 } from "@labi/shared/hooks/use-api.ts";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import {
   Table,
@@ -806,9 +805,7 @@ function ZoneEditor({
           style={{ fontFamily: "'Montserrat', sans-serif" }}
         >
           {saving ? (
-            <>
-              <Spinner className="size-3" /> Saving…
-            </>
+            "Saving…"
           ) : (
             <>
               <Save size={12} /> Save Zone
@@ -1229,9 +1226,7 @@ function QuotesTab() {
                       style={{ fontFamily: "'Montserrat', sans-serif" }}
                     >
                       {submitMut.isPending ? (
-                        <>
-                          <Spinner className="size-3" /> Sending…
-                        </>
+                        "Sending…"
                       ) : (
                         <>
                           <CheckCircle size={12} /> Submit Quote
@@ -1295,7 +1290,7 @@ function QuotesTab() {
                       className="flex items-center gap-2 px-5 py-2 border border-primary text-primary text-[10px] tracking-[0.15em] uppercase hover:bg-primary/5 transition-colors disabled:opacity-60 cursor-pointer"
                       style={{ fontFamily: "'Montserrat', sans-serif" }}
                     >
-                      {overrideMut.isPending ? <Spinner className="size-3" /> : null} Apply Override
+                      {overrideMut.isPending ? "Applying…" : "Apply Override"}
                     </button>
                   </div>
                 </details>
@@ -1372,8 +1367,7 @@ function QuotesTab() {
                         className="flex items-center gap-2 px-5 py-2 border border-border text-muted-foreground text-[10px] tracking-[0.15em] uppercase hover:text-foreground transition-colors disabled:opacity-60 cursor-pointer"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
-                        {adjustMut.isPending ? <Spinner className="size-3" /> : null} Create
-                        Adjustment
+                        {adjustMut.isPending ? "Creating…" : "Create Adjustment"}
                       </button>
                     </div>
                   </details>
@@ -1490,9 +1484,7 @@ function SettingsTab() {
         style={{ fontFamily: "'Montserrat', sans-serif" }}
       >
         {updateMut.isPending ? (
-          <>
-            <Spinner className="size-3.5" /> Saving…
-          </>
+          "Saving…"
         ) : (
           <>
             <Save size={12} /> Save Settings

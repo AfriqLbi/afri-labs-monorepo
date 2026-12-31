@@ -19,7 +19,6 @@ import {
   useAdminProducts,
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiTransfer } from "@labi/shared/lib/api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
@@ -398,7 +397,7 @@ export default function AdminTransfersPage() {
                 className="flex-1 bg-primary text-primary-foreground py-2.5 text-xs tracking-[0.1em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                 style={FONT_SANS}
               >
-                {isMutating ? <Spinner className="size-4 mx-auto" /> : "Confirm Ship"}
+                {isMutating ? "Confirming…" : "Confirm Ship"}
               </button>
               <button
                 onClick={() => setShipTarget(null)}
@@ -453,7 +452,7 @@ export default function AdminTransfersPage() {
                 className="flex-1 bg-primary text-primary-foreground py-2.5 text-xs tracking-[0.1em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                 style={FONT_SANS}
               >
-                {isMutating ? <Spinner className="size-4 mx-auto" /> : "Confirm Receipt"}
+                {isMutating ? "Confirming…" : "Confirm Receipt"}
               </button>
               <button
                 onClick={() => setReceiveTarget(null)}
@@ -713,8 +712,7 @@ export default function AdminTransfersPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {createTransfer.isPending ? <Spinner className="size-4" /> : null}
-                      Create Transfer
+                      {createTransfer.isPending ? "Creating…" : "Create Transfer"}
                     </button>
                     <button
                       type="button"

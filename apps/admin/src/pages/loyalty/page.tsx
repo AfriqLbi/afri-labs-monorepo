@@ -22,7 +22,6 @@ import {
   TableHead,
   TableCell,
 } from "@labi/shared/components/ui/table.tsx";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
@@ -212,7 +211,7 @@ function EarnRulesTab() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {saving ? <Spinner className="size-4" /> : null} Create Rule
+                      {saving ? "Creating…" : "Create Rule"}
                     </button>
                     <button
                       type="button"
@@ -289,9 +288,7 @@ function CustomerLookupTab() {
         </button>
       </div>
 
-      {isLoading && (
-        <AdminTableSkeleton rows={6} cols={4} />
-      )}
+      {isLoading && <AdminTableSkeleton rows={6} cols={4} />}
 
       {acc && (
         <div className="bg-card border border-border p-6 space-y-4">

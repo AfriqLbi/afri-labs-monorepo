@@ -16,7 +16,6 @@ import {
   useAdminUpdateCustomOrderProductionStage,
 } from "@labi/shared/hooks/use-api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { toast } from "sonner";
 import type { ApiCustomOrder } from "@labi/shared/lib/api.ts";
@@ -421,9 +420,7 @@ export default function AdminCustomOrdersPage() {
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
                   {setQuoteMutation.isPending ? (
-                    <>
-                      <Spinner className="size-4" /> Saving…
-                    </>
+                    "Saving…"
                   ) : (
                     <>
                       <Check size={12} /> Send Quote
@@ -492,7 +489,7 @@ function ProductionStageTracker({
           className="flex items-center gap-2 border border-primary text-primary px-4 py-2 text-[10px] tracking-[0.15em] uppercase font-semibold hover:bg-primary/10 transition-colors cursor-pointer disabled:opacity-60"
           style={{ fontFamily: "'Montserrat', sans-serif" }}
         >
-          {advancing ? <Spinner className="size-3.5" /> : <ArrowRight size={11} />}
+          {advancing ? null : <ArrowRight size={11} />}
           {currentStage ? `Advance to ${nextStage.replace(/_/g, " ")}` : "Start: Mark as Cutting"}
         </button>
       )}

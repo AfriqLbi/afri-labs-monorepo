@@ -9,18 +9,10 @@ import {
   useAdminCurrencyConfig,
   useAdminUpdateCurrencyConfig,
 } from "@labi/shared/hooks/use-api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { toast } from "sonner";
 
-const ALL_CURRENCIES = [
-  "NGN",
-  "USD",
-  "GBP",
-  "EUR",
-  "GHS",
-  "KES",
-  "ZAR",
-] as const;
+const ALL_CURRENCIES = ["NGN", "USD", "GBP", "EUR", "GHS", "KES", "ZAR"] as const;
 
 export default function AdminCurrencyPage() {
   const { data: config, isLoading, isError } = useAdminCurrencyConfig();
@@ -47,9 +39,7 @@ export default function AdminCurrencyPage() {
       return;
     }
     if (!enabledCurrencies.includes("NGN")) {
-      toast.error(
-        "NGN must always be enabled — it is the store's base currency",
-      );
+      toast.error("NGN must always be enabled — it is the store's base currency");
       return;
     }
     updateConfig.mutate(
@@ -61,9 +51,7 @@ export default function AdminCurrencyPage() {
       {
         onSuccess: () => toast.success("Currency settings saved"),
         onError: (e: unknown) =>
-          toast.error(
-            e instanceof Error ? e.message : "Could not save settings",
-          ),
+          toast.error(e instanceof Error ? e.message : "Could not save settings"),
       },
     );
   };
@@ -93,29 +81,36 @@ export default function AdminCurrencyPage() {
           className="text-xs text-muted-foreground mt-1"
           style={{ fontFamily: "'Montserrat', sans-serif" }}
         >
-          Configure enabled currencies, the FX buffer margin, and the stale-rate
-          alert threshold.
+          Configure enabled currencies, the FX buffer margin, and the stale-rate alert threshold.
         </p>
       </div>
 
       {isLoading && (
-        <div className="flex items-center gap-3 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span
-            className="text-sm"
-            style={{ fontFamily: "'Montserrat', sans-serif" }}
-          >
-            Loading…
-          </span>
+        <div className="space-y-8">
+          {/* Mirrors the Enabled Currencies section */}
+          <div className="space-y-2">
+            <Skeleton className="h-3 w-32" />
+            <Skeleton className="h-3 w-72" />
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3">
+              {ALL_CURRENCIES.map((code) => (
+                <Skeleton key={code} className="h-10 w-full" />
+              ))}
+            </div>
+          </div>
+          {/* Mirrors the FX Buffer and Stale Rate sections */}
+          {[0, 1].map((s) => (
+            <div key={s} className="space-y-2">
+              <Skeleton className="h-3 w-28" />
+              <Skeleton className="h-3 w-72" />
+              <Skeleton className="h-10 w-36 mt-3" />
+            </div>
+          ))}
         </div>
       )}
 
       {isError && (
         <div className="bg-destructive/10 border border-destructive/30 px-4 py-3 flex items-start gap-3">
-          <AlertTriangle
-            size={14}
-            className="text-destructive mt-0.5 shrink-0"
-          />
+          <AlertTriangle size={14} className="text-destructive mt-0.5 shrink-0" />
           <p
             className="text-xs text-destructive"
             style={{ fontFamily: "'Montserrat', sans-serif" }}
@@ -149,15 +144,10 @@ export default function AdminCurrencyPage() {
                     >
                       {active && <div className="w-2 h-2 bg-primary" />}
                     </div>
-                    <span
-                      className="text-xs"
-                      style={{ fontFamily: "'Montserrat', sans-serif" }}
-                    >
+                    <span className="text-xs" style={{ fontFamily: "'Montserrat', sans-serif" }}>
                       {code}
                       {isBase && (
-                        <span className="text-[9px] text-muted-foreground ml-1">
-                          (base)
-                        </span>
+                        <span className="text-[9px] text-muted-foreground ml-1">(base)</span>
                       )}
                     </span>
                     <input
@@ -210,9 +200,7 @@ export default function AdminCurrencyPage() {
                   max={1440}
                   step={30}
                   value={staleThreshold}
-                  onChange={(e) =>
-                    setStaleThreshold(parseInt(e.target.value, 10) || 240)
-                  }
+                  onChange={(e) => setStaleThreshold(parseInt(e.target.value, 10) || 240)}
                   className="checkout-input pr-10"
                 />
                 <span
@@ -227,10 +215,7 @@ export default function AdminCurrencyPage() {
 
           {config.updatedAt && (
             <div className="bg-muted/40 border border-border px-4 py-3 flex items-start gap-3">
-              <RefreshCw
-                size={13}
-                className="text-muted-foreground mt-0.5 shrink-0"
-              />
+              <RefreshCw size={13} className="text-muted-foreground mt-0.5 shrink-0" />
               <p
                 className="text-xs text-muted-foreground"
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
@@ -254,9 +239,7 @@ export default function AdminCurrencyPage() {
             style={{ fontFamily: "'Montserrat', sans-serif" }}
           >
             {updateConfig.isPending ? (
-              <>
-                <Spinner className="size-4" /> Saving…
-              </>
+              "Saving…"
             ) : (
               <>
                 <Check size={13} /> Save Settings

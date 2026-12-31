@@ -1950,21 +1950,27 @@ function mapSelectorCountryToApiCountry(c: {
   language: string;
   timeZone: string;
   featureFlags: Record<string, boolean>;
+  minorUnit?: number;
+  status?: "active" | "paused" | "archived";
+  returnWindowDays?: number;
+  gatewayPriority?: string[];
+  guestCheckoutEnabled?: boolean;
+  marketingConsentRequired?: boolean;
 }): ApiCountry {
   return {
     _id: c.id,
     name: c.name,
     isoCode: c.isoCode,
     currency: c.currency,
-    minorUnit: 2,
+    minorUnit: c.minorUnit ?? 2,
     timeZone: c.timeZone,
     language: c.language,
-    returnWindowDays: 14,
-    gatewayPriority: [],
-    guestCheckoutEnabled: c.featureFlags["guestCheckoutEnabled"] ?? true,
-    marketingConsentRequired: false,
+    returnWindowDays: c.returnWindowDays ?? 14,
+    gatewayPriority: c.gatewayPriority ?? [],
+    guestCheckoutEnabled: c.guestCheckoutEnabled ?? c.featureFlags["guestCheckoutEnabled"] ?? true,
+    marketingConsentRequired: c.marketingConsentRequired ?? false,
     featureFlags: c.featureFlags,
-    status: "active",
+    status: c.status ?? "active",
   };
 }
 

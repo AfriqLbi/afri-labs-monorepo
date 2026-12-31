@@ -15,7 +15,6 @@ import {
   type ApiCustomOrder,
 } from "@labi/shared/lib/api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { toast } from "sonner";
 import {
@@ -75,8 +74,7 @@ export default function AdminProductionPage() {
     // Key MUST match what useAdminUpdateCustomOrderProductionStage invalidates:
     // ["admin-custom-orders-production"]
     queryKey: ["admin-custom-orders-production"],
-    queryFn: () =>
-      adminCustomOrdersApi.list({ status: "in_production", limit: 100 }),
+    queryFn: () => adminCustomOrdersApi.list({ status: "in_production", limit: 100 }),
     staleTime: 0,
     refetchInterval: 15_000,
     meta: { persist: false },
@@ -90,8 +88,7 @@ export default function AdminProductionPage() {
   // Filter catalog orders by selected stage
   const catalogOrders = (ordersData?.items ?? []).filter(
     (o: ApiOrder) =>
-      o.productionStage === activeStage ||
-      (!o.productionStage && activeStage === "cutting"),
+      o.productionStage === activeStage || (!o.productionStage && activeStage === "cutting"),
   );
 
   // Filter custom orders: use latest production log stage if available,
@@ -104,10 +101,8 @@ export default function AdminProductionPage() {
     updateStage.mutate(
       { id: orderId, stage: next },
       {
-        onSuccess: () =>
-          toast.success(`Order moved to ${next.replace(/_/g, " ")}`),
-        onError: (e: unknown) =>
-          toast.error((e as Error).message ?? "Could not update stage"),
+        onSuccess: () => toast.success(`Order moved to ${next.replace(/_/g, " ")}`),
+        onError: (e: unknown) => toast.error((e as Error).message ?? "Could not update stage"),
       },
     );
   };
@@ -118,10 +113,8 @@ export default function AdminProductionPage() {
     updateCustomStage.mutate(
       { id: orderId, stage: next },
       {
-        onSuccess: () =>
-          toast.success(`Custom order moved to ${next.replace(/_/g, " ")}`),
-        onError: (e: unknown) =>
-          toast.error((e as Error).message ?? "Could not update stage"),
+        onSuccess: () => toast.success(`Custom order moved to ${next.replace(/_/g, " ")}`),
+        onError: (e: unknown) => toast.error((e as Error).message ?? "Could not update stage"),
       },
     );
   };
@@ -208,8 +201,7 @@ export default function AdminProductionPage() {
                           className="text-xs text-muted-foreground mt-0.5"
                           style={{ fontFamily: "'Montserrat', sans-serif" }}
                         >
-                          {o.customerName ?? o.customerEmail} ·{" "}
-                          {fmtDate(o.createdAt)}
+                          {o.customerName ?? o.customerEmail} · {fmtDate(o.createdAt)}
                           {" · "}
                           {o.items.length} item{o.items.length !== 1 ? "s" : ""}
                         </p>
@@ -222,18 +214,12 @@ export default function AdminProductionPage() {
                       </div>
                       {next && (
                         <button
-                          onClick={() =>
-                            handleAdvanceCatalog(o._id, activeStage)
-                          }
+                          onClick={() => handleAdvanceCatalog(o._id, activeStage)}
                           disabled={updateStage.isPending}
                           className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2.5 text-[10px] tracking-[0.2em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
                           style={{ fontFamily: "'Montserrat', sans-serif" }}
                         >
-                          {updateStage.isPending ? (
-                            <Spinner className="size-4" />
-                          ) : (
-                            `→ ${next.replace(/_/g, " ")}`
-                          )}
+                          {updateStage.isPending ? "Updating…" : `→ ${next.replace(/_/g, " ")}`}
                         </button>
                       )}
                     </div>
@@ -283,8 +269,7 @@ export default function AdminProductionPage() {
                           className="text-xs text-muted-foreground mt-0.5"
                           style={{ fontFamily: "'Montserrat', sans-serif" }}
                         >
-                          {o.customerName} · {o.garmentCategory} ·{" "}
-                          {fmtDate(o.createdAt)}
+                          {o.customerName} · {o.garmentCategory} · {fmtDate(o.createdAt)}
                         </p>
                         {o.quotedPrice && (
                           <p
@@ -301,11 +286,7 @@ export default function AdminProductionPage() {
                         className="flex items-center gap-2 border border-primary text-primary px-4 py-2.5 text-[10px] tracking-[0.2em] uppercase font-semibold hover:bg-primary/10 transition-colors cursor-pointer disabled:opacity-60"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
-                        {updateCustomStage.isPending ? (
-                          <Spinner className="size-4" />
-                        ) : (
-                          "Update Stage →"
-                        )}
+                        {updateCustomStage.isPending ? "Updating…" : "Update Stage →"}
                       </button>
                     </div>
                   );
@@ -316,10 +297,7 @@ export default function AdminProductionPage() {
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
               >
                 For full stage tracking on custom orders, use the{" "}
-                <a
-                  href="/custom-orders"
-                  className="text-primary underline underline-offset-2"
-                >
+                <a href="/custom-orders" className="text-primary underline underline-offset-2">
                   Custom Orders
                 </a>{" "}
                 page.

@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { useAdminCoupons } from "@labi/shared/hooks/use-api-v2.ts";
 import { coupons as couponsApi } from "@labi/shared/lib/api-v2.ts";
 import { useQueryClient } from "@tanstack/react-query";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -112,12 +112,7 @@ export default function AdminCouponsPage() {
       />
 
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={5} />
       ) : isError ? (
         <div className="flex items-center gap-3 py-12 text-destructive">
           <AlertTriangle className="size-5" />
@@ -346,7 +341,7 @@ export default function AdminCouponsPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {saving ? <Spinner className="size-4" /> : null} Create Coupon
+                      {saving ? "Creating…" : "Create Coupon"}
                     </button>
                     <button
                       type="button"

@@ -18,8 +18,7 @@ import {
   useAdminStores,
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiStockCount } from "@labi/shared/lib/api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
-import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
+import { AdminTableSkeleton, Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -57,9 +56,13 @@ function CountDetail({ id, onClose }: { id: string; onClose: () => void }) {
 
   if (isLoading)
     return (
-      <div className="flex items-center gap-3 p-6 text-muted-foreground">
-        <Spinner className="size-5" />
-        <span style={FONT_SANS}>Loading…</span>
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-6 w-32" />
+          <Skeleton className="h-3 w-40" />
+        </div>
+        <AdminTableSkeleton rows={6} cols={3} />
       </div>
     );
   if (!count) return null;
@@ -571,7 +574,7 @@ export default function AdminStockCountsPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {createCount.isPending ? <Spinner className="size-4" /> : null}Create Count
+                      {createCount.isPending ? "Creating…" : "Create Count"}
                     </button>
                     <button
                       type="button"

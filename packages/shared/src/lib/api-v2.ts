@@ -250,6 +250,12 @@ export type SelectorCountry = {
   currency: string;
   language: string;
   timeZone: string;
+  minorUnit?: number;
+  status?: "active" | "paused" | "archived";
+  guestCheckoutEnabled?: boolean;
+  returnWindowDays?: number;
+  gatewayPriority?: string[];
+  marketingConsentRequired?: boolean;
   featureFlags: FeatureFlags;
   stores: SelectorStore[];
 };

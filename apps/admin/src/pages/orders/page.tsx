@@ -9,7 +9,6 @@ import {
   useAdminUpdateProductionStage,
 } from "@labi/shared/hooks/use-api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,

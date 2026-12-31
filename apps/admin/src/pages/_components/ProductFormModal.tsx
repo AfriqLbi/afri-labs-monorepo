@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { useAdminCreateProduct, useAdminUpdateProduct } from "@labi/shared/hooks/use-api.ts";
 import { adminMedia } from "@labi/shared/lib/api.ts";
 import type { ApiProduct } from "@labi/shared/lib/api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
@@ -473,11 +473,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                               <Trash2 size={14} />
                             </button>
                           </div>
-                          {uploadingIdx === i && (
-                            <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                              <Spinner className="size-5 text-primary" />
-                            </div>
-                          )}
+                          {uploadingIdx === i && <Skeleton className="absolute inset-0" />}
                         </div>
                       ))}
                     </div>
@@ -571,8 +567,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                   className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                   style={FONT_SANS}
                 >
-                  {isSaving ? <Spinner className="size-4" /> : null}
-                  {isEdit ? "Save Changes" : "Create Product"}
+                  {isSaving ? "Saving…" : isEdit ? "Save Changes" : "Create Product"}
                 </button>
                 <button
                   type="button"

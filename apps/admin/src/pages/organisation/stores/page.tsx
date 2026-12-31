@@ -13,7 +13,7 @@ import {
   useAdminUpdateStore,
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiStore } from "@labi/shared/lib/api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -161,12 +161,7 @@ export default function AdminOrganisationStoresPage() {
           Select a country to view its stores.
         </p>
       ) : isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={4} />
       ) : isError ? (
         <div className="flex items-center gap-3 py-12 text-destructive">
           <AlertTriangle className="size-5" />
@@ -375,8 +370,7 @@ export default function AdminOrganisationStoresPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {isPending ? <Spinner className="size-4" /> : null}
-                      {editing ? "Save Changes" : "Create Store"}
+                      {isPending ? "Saving…" : editing ? "Save Changes" : "Create Store"}
                     </button>
                     <button
                       type="button"

@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { useAdminSalesEvents } from "@labi/shared/hooks/use-api-v2.ts";
 import { salesEvents as salesEventsApi } from "@labi/shared/lib/api-v2.ts";
 import { useQueryClient } from "@tanstack/react-query";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
@@ -318,7 +317,7 @@ export default function AdminSalesEventsPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {saving ? <Spinner className="size-4" /> : null} Create Event
+                      {saving ? "Creating…" : "Create Event"}
                     </button>
                     <button
                       type="button"

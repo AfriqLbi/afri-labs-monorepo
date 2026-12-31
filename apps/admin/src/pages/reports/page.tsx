@@ -12,8 +12,7 @@ import {
   useAdminStores,
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiReportRun } from "@labi/shared/lib/api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
-import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
+import { AdminTableSkeleton, Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -272,8 +271,13 @@ export default function AdminReportsPage() {
             className="flex items-center gap-2 bg-primary text-primary-foreground px-6 py-3 text-xs tracking-[0.2em] uppercase font-semibold hover:bg-primary/90 cursor-pointer disabled:opacity-60"
             style={FONT_SANS}
           >
-            {requestReport.isPending ? <Spinner className="size-4" /> : <FileBarChart size={13} />}
-            Request Report
+            {requestReport.isPending ? (
+              "Requesting…"
+            ) : (
+              <>
+                <FileBarChart size={13} /> Request Report
+              </>
+            )}
           </button>
         </form>
       </div>
@@ -297,12 +301,7 @@ export default function AdminReportsPage() {
         </div>
 
         {runsLoading ? (
-          <div className="flex items-center gap-3 text-muted-foreground">
-            <Spinner className="size-5" />
-            <span className="text-sm" style={FONT_SANS}>
-              Loading…
-            </span>
-          </div>
+          <AdminTableSkeleton rows={4} cols={6} />
         ) : !runs?.length ? (
           <p className="text-muted-foreground text-sm py-6" style={FONT_SANS}>
             No reports yet. Request one above.
@@ -361,7 +360,7 @@ export default function AdminReportsPage() {
                         </span>
                       )}
                       {(run.status === "queued" || run.status === "running") && (
-                        <Spinner className="size-4 text-primary" />
+                        <Skeleton className="h-4 w-16" />
                       )}
                     </TableCell>
                   </TableRow>

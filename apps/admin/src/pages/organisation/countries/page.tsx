@@ -12,7 +12,7 @@ import {
   useAdminUpdateCountry,
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiCountry } from "@labi/shared/lib/api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -25,6 +25,40 @@ import {
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
 
+/** The feature flags the admin UI knows how to edit, in stable display order. */
+const KNOWN_FEATURE_FLAGS = [
+  "guestCheckoutEnabled",
+  "posEnabled",
+  "customRequestsEnabled",
+  "giftsEnabled",
+  "returnsEnabled",
+  "salesEventsEnabled",
+  "giftCardsEnabled",
+  "groupOrdersEnabled",
+  "storeCreditEnabled",
+] as const;
+
+type FeatureFlagKey = (typeof KNOWN_FEATURE_FLAGS)[number];
+
+const FEATURE_FLAG_LABELS: Record<FeatureFlagKey, string> = {
+  guestCheckoutEnabled: "Guest Checkout",
+  posEnabled: "POS",
+  customRequestsEnabled: "Custom Requests",
+  giftsEnabled: "Gifts",
+  returnsEnabled: "Returns",
+  salesEventsEnabled: "Sales Events",
+  giftCardsEnabled: "Gift Cards",
+  groupOrdersEnabled: "Group Orders",
+  storeCreditEnabled: "Store Credit",
+};
+
+function defaultFeatureFlags(): Record<FeatureFlagKey, boolean> {
+  return KNOWN_FEATURE_FLAGS.reduce(
+    (acc, key) => ({ ...acc, [key]: true }),
+    {} as Record<FeatureFlagKey, boolean>,
+  );
+}
+
 type FormState = {
   name: string;
   isoCode: string;
@@ -34,6 +68,11 @@ type FormState = {
   language: string;
   returnWindowDays: string;
   status: "active" | "paused" | "archived";
+  guestCheckoutEnabled: boolean;
+  marketingConsentRequired: boolean;
+  gatewayPriority: string[];
+  _gatewayInput: string;
+  featureFlags: Record<FeatureFlagKey, boolean>;
 };
 
 function emptyForm(): FormState {
@@ -46,10 +85,16 @@ function emptyForm(): FormState {
     language: "en",
     returnWindowDays: "14",
     status: "active",
+    guestCheckoutEnabled: true,
+    marketingConsentRequired: false,
+    gatewayPriority: [],
+    _gatewayInput: "",
+    featureFlags: defaultFeatureFlags(),
   };
 }
 
 function countryToForm(c: ApiCountry): FormState {
+  const flags = (c.featureFlags ?? {}) as Partial<Record<FeatureFlagKey, boolean>>;
   return {
     name: c.name,
     isoCode: c.isoCode,
@@ -59,6 +104,14 @@ function countryToForm(c: ApiCountry): FormState {
     language: c.language,
     returnWindowDays: String(c.returnWindowDays),
     status: c.status,
+    guestCheckoutEnabled: c.guestCheckoutEnabled ?? flags["guestCheckoutEnabled"] ?? true,
+    marketingConsentRequired: c.marketingConsentRequired ?? false,
+    gatewayPriority: [...(c.gatewayPriority ?? [])],
+    _gatewayInput: "",
+    featureFlags: KNOWN_FEATURE_FLAGS.reduce(
+      (acc, key) => ({ ...acc, [key]: flags[key] ?? true }),
+      {} as Record<FeatureFlagKey, boolean>,
+    ),
   };
 }
 
@@ -89,8 +142,24 @@ export default function AdminOrganisationCountriesPage() {
     setModalOpen(true);
   };
 
+  const commitGatewayInput = (raw: string) => {
+    const value = raw.trim().toLowerCase();
+    if (!value) return;
+    setForm((p) =>
+      p.gatewayPriority.includes(value)
+        ? { ...p, _gatewayInput: "" }
+        : { ...p, gatewayPriority: [...p.gatewayPriority, value], _gatewayInput: "" },
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Merge the edited known flags over the country's persisted flags so any
+    // unknown flag the backend stores is preserved, not dropped.
+    const featureFlags: Record<string, boolean> = {
+      ...(editing?.featureFlags ?? {}),
+      ...form.featureFlags,
+    };
     const dto = {
       name: form.name,
       isoCode: form.isoCode.toUpperCase(),
@@ -99,10 +168,10 @@ export default function AdminOrganisationCountriesPage() {
       timeZone: form.timeZone,
       language: form.language,
       returnWindowDays: parseInt(form.returnWindowDays, 10) || 14,
-      gatewayPriority: [],
-      guestCheckoutEnabled: true,
-      marketingConsentRequired: false,
-      featureFlags: {},
+      gatewayPriority: form.gatewayPriority,
+      guestCheckoutEnabled: form.guestCheckoutEnabled,
+      marketingConsentRequired: form.marketingConsentRequired,
+      featureFlags,
       status: form.status,
     };
 
@@ -153,12 +222,7 @@ export default function AdminOrganisationCountriesPage() {
 
       {/* Table */}
       {isLoading ? (
-        <div className="flex items-center gap-3 py-12 text-muted-foreground">
-          <Spinner className="size-5" />
-          <span className="text-sm" style={FONT_SANS}>
-            Loading…
-          </span>
-        </div>
+        <AdminTableSkeleton rows={6} cols={5} />
       ) : isError ? (
         <div className="flex items-center gap-3 py-12 text-destructive">
           <AlertTriangle className="size-5" />
@@ -337,6 +401,156 @@ export default function AdminOrganisationCountriesPage() {
                     </div>
                   </div>
 
+                  {/* Settings */}
+                  <div className="pt-4 border-t border-border space-y-4">
+                    <p
+                      className="text-[9px] tracking-[0.3em] uppercase text-primary"
+                      style={FONT_SANS}
+                    >
+                      Settings
+                    </p>
+
+                    {[
+                      {
+                        key: "guestCheckoutEnabled" as const,
+                        label: "Guest Checkout",
+                        hint: "Allow customers to order without an account",
+                      },
+                      {
+                        key: "marketingConsentRequired" as const,
+                        label: "Marketing Consent Required",
+                        hint: "Ask for marketing opt-in during checkout",
+                      },
+                    ].map(({ key, label, hint }) => (
+                      <div key={key} className="flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-xs text-foreground" style={FONT_SANS}>
+                            {label}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground mt-0.5" style={FONT_SANS}>
+                            {hint}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setForm((p) => ({ ...p, [key]: !p[key] }))}
+                          className={`w-11 h-6 rounded-full transition-colors cursor-pointer relative shrink-0 ${
+                            form[key] ? "bg-primary" : "bg-muted border border-border"
+                          }`}
+                          aria-label={label}
+                          aria-pressed={form[key]}
+                        >
+                          <span
+                            className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                              form[key] ? "translate-x-5" : "translate-x-0.5"
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    ))}
+
+                    <div>
+                      <label
+                        className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                        style={FONT_SANS}
+                      >
+                        Gateway Priority
+                      </label>
+                      <p className="text-[10px] text-muted-foreground mb-2 -mt-1" style={FONT_SANS}>
+                        Type a gateway then press Enter or comma to add it — order matters.
+                      </p>
+                      {form.gatewayPriority.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mb-2">
+                          {form.gatewayPriority.map((gateway, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1 bg-primary/10 text-primary text-[10px] tracking-[0.1em] uppercase px-2 py-0.5"
+                              style={FONT_SANS}
+                            >
+                              {gateway}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setForm((p) => ({
+                                    ...p,
+                                    gatewayPriority: p.gatewayPriority.filter(
+                                      (_, idx) => idx !== i,
+                                    ),
+                                  }))
+                                }
+                                className="hover:text-destructive cursor-pointer leading-none"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <input
+                        value={form._gatewayInput}
+                        onChange={(e) => setForm((p) => ({ ...p, _gatewayInput: e.target.value }))}
+                        onKeyDown={(e) => {
+                          const raw = form._gatewayInput.trim();
+                          if ((e.key === "Enter" || e.key === ",") && raw) {
+                            e.preventDefault();
+                            commitGatewayInput(raw);
+                          } else if (
+                            e.key === "Backspace" &&
+                            !form._gatewayInput &&
+                            form.gatewayPriority.length > 0
+                          ) {
+                            setForm((p) => ({
+                              ...p,
+                              gatewayPriority: p.gatewayPriority.slice(0, -1),
+                            }));
+                          }
+                        }}
+                        onBlur={() => commitGatewayInput(form._gatewayInput)}
+                        placeholder={
+                          form.gatewayPriority.length === 0
+                            ? "paystack, flutterwave, stripe"
+                            : "Add another…"
+                        }
+                        className="checkout-input w-full text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        className="block text-[10px] tracking-[0.15em] uppercase text-muted-foreground mb-1.5"
+                        style={FONT_SANS}
+                      >
+                        Feature Flags
+                      </label>
+                      <div className="flex flex-wrap gap-x-5 gap-y-2.5">
+                        {KNOWN_FEATURE_FLAGS.map((key) => (
+                          <label key={key} className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={form.featureFlags[key]}
+                              onChange={(e) =>
+                                setForm((p) => ({
+                                  ...p,
+                                  featureFlags: {
+                                    ...p.featureFlags,
+                                    [key]: e.target.checked,
+                                  },
+                                }))
+                              }
+                              className="w-4 h-4 accent-primary"
+                            />
+                            <span
+                              className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                              style={FONT_SANS}
+                            >
+                              {FEATURE_FLAG_LABELS[key]}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="flex gap-3 pt-2">
                     <button
                       type="submit"
@@ -344,8 +558,7 @@ export default function AdminOrganisationCountriesPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {isPending ? <Spinner className="size-4" /> : null}
-                      {editing ? "Save Changes" : "Create Country"}
+                      {isPending ? "Saving…" : editing ? "Save Changes" : "Create Country"}
                     </button>
                     <button
                       type="button"

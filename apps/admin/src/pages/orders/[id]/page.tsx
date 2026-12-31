@@ -19,7 +19,7 @@ import {
   useAdminUpdateProductionStage,
 } from "@labi/shared/hooks/use-api.ts";
 import { formatPrice } from "@labi/shared/lib/products.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { toast } from "sonner";
 import type { ApiOrder } from "@labi/shared/lib/api.ts";
 
@@ -30,8 +30,7 @@ const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 
 const STATUS_COLORS: Record<string, string> = {
   pending_payment: "text-yellow-400 bg-yellow-400/10 border-yellow-400/20",
-  awaiting_shipping_quote:
-    "text-orange-400 bg-orange-400/10 border-orange-400/20",
+  awaiting_shipping_quote: "text-orange-400 bg-orange-400/10 border-orange-400/20",
   paid: "text-blue-400 bg-blue-400/10 border-blue-400/20",
   fulfilled: "text-emerald-400 bg-emerald-400/10 border-emerald-400/20",
   cancelled: "text-muted-foreground bg-muted/60 border-border",
@@ -50,13 +49,7 @@ const SHIPPING_STATUS_LABELS: Record<ApiOrder["shippingStatus"], string> = {
   EXPIRED: "Quote expired",
 };
 
-const STAGE_OPTIONS = [
-  "cutting",
-  "sewing",
-  "quality_check",
-  "ready",
-  "delivered",
-] as const;
+const STAGE_OPTIONS = ["cutting", "sewing", "quality_check", "ready", "delivered"] as const;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -77,14 +70,7 @@ function fmtDateTime(iso: string) {
   });
 }
 function fmtAddr(addr: ApiOrder["shippingAddress"]) {
-  return [
-    addr.line1,
-    addr.line2,
-    addr.city,
-    addr.state,
-    addr.postcode,
-    addr.country,
-  ]
+  return [addr.line1, addr.line2, addr.city, addr.state, addr.postcode, addr.country]
     .filter(Boolean)
     .join(", ");
 }
@@ -119,10 +105,7 @@ function Section({
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between items-start gap-4 py-1.5 border-b border-border/50 last:border-0">
-      <span
-        className="text-xs text-muted-foreground shrink-0"
-        style={FONT_SANS}
-      >
+      <span className="text-xs text-muted-foreground shrink-0" style={FONT_SANS}>
         {label}
       </span>
       <span className="text-xs text-foreground text-right" style={FONT_SANS}>
@@ -146,11 +129,55 @@ export default function AdminOrderDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="p-8 flex items-center gap-3 text-muted-foreground">
-        <Spinner className="size-5" />
-        <span className="text-sm" style={FONT_SANS}>
-          Loading order…
-        </span>
+      <div className="p-8 space-y-8 max-w-full">
+        {/* Header */}
+        <div className="space-y-3">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-9 w-64" />
+          <Skeleton className="h-4 w-80" />
+        </div>
+        <div className="grid lg:grid-cols-[1fr_340px] gap-6">
+          {/* Left column — items, stage, address */}
+          <div className="space-y-6">
+            <div className="bg-card border border-border p-6 space-y-4">
+              <Skeleton className="h-3 w-16" />
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-4 py-3">
+                  <Skeleton className="w-12 h-16 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-3 w-1/2" />
+                  </div>
+                  <Skeleton className="h-4 w-20 shrink-0" />
+                </div>
+              ))}
+            </div>
+            <div className="bg-card border border-border p-6 space-y-3">
+              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-10 w-48" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+            <div className="bg-card border border-border p-6 space-y-3">
+              <Skeleton className="h-3 w-36" />
+              <Skeleton className="h-4 w-full max-w-md" />
+              <Skeleton className="h-4 w-48" />
+            </div>
+          </div>
+          {/* Right column — customer, payment, shipping */}
+          <div className="space-y-6">
+            {[0, 1, 2].map((s) => (
+              <div key={s} className="bg-card border border-border p-6 space-y-3">
+                <Skeleton className="h-3 w-20" />
+                {[0, 1, 2, 3].map((r) => (
+                  <div key={r} className="flex items-center justify-between">
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
@@ -185,8 +212,7 @@ export default function AdminOrderDetailPage() {
   };
 
   const handleCancel = () => {
-    if (!window.confirm("Cancel this order? This will release reserved stock."))
-      return;
+    if (!window.confirm("Cancel this order? This will release reserved stock.")) return;
     cancel.mutate(order._id, {
       onSuccess: () => {
         toast.success("Order cancelled");
@@ -229,10 +255,7 @@ export default function AdminOrderDetailPage() {
             >
               Admin — Order Detail
             </p>
-            <h1
-              className="text-3xl font-light text-foreground"
-              style={FONT_SERIF}
-            >
+            <h1 className="text-3xl font-light text-foreground" style={FONT_SERIF}>
               {order.orderNumber}
             </h1>
             <p className="text-muted-foreground text-sm mt-1" style={FONT_SANS}>
@@ -273,9 +296,7 @@ export default function AdminOrderDetailPage() {
             <Check size={13} /> Mark Fulfilled
           </button>
         )}
-        {["paid", "pending_payment", "awaiting_shipping_quote"].includes(
-          order.status,
-        ) && (
+        {["paid", "pending_payment", "awaiting_shipping_quote"].includes(order.status) && (
           <button
             onClick={handleCancel}
             disabled={cancel.isPending}
@@ -294,10 +315,7 @@ export default function AdminOrderDetailPage() {
           <Section icon={<Package size={14} />} title="Items">
             <div className="divide-y divide-border/50">
               {order.items.map((item, i) => (
-                <div
-                  key={i}
-                  className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"
-                >
+                <div key={i} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
                   {item.image && (
                     <img
                       src={item.image}
@@ -306,24 +324,15 @@ export default function AdminOrderDetailPage() {
                     />
                   )}
                   <div className="flex-1 min-w-0">
-                    <p
-                      className="text-sm text-foreground truncate"
-                      style={FONT_SANS}
-                    >
+                    <p className="text-sm text-foreground truncate" style={FONT_SANS}>
                       {item.title}
                     </p>
-                    <p
-                      className="text-xs text-muted-foreground mt-0.5"
-                      style={FONT_SANS}
-                    >
+                    <p className="text-xs text-muted-foreground mt-0.5" style={FONT_SANS}>
                       SKU: {item.sku} · Qty: {item.qty}
                       {item.size ? ` · Size: ${item.size}` : ""}
                     </p>
                   </div>
-                  <p
-                    className="text-sm font-semibold text-primary shrink-0"
-                    style={FONT_SANS}
-                  >
+                  <p className="text-sm font-semibold text-primary shrink-0" style={FONT_SANS}>
                     {formatPrice(item.unitPrice * item.qty)}
                   </p>
                 </div>
@@ -340,9 +349,7 @@ export default function AdminOrderDetailPage() {
                     <select
                       defaultValue={order.productionStage ?? ""}
                       onChange={(e) => handleStageUpdate(e.target.value)}
-                      disabled={
-                        updateStage.isPending || order.status === "fulfilled"
-                      }
+                      disabled={updateStage.isPending || order.status === "fulfilled"}
                       className="checkout-input text-xs py-2 appearance-none pr-8 w-48"
                     >
                       <option value="" disabled>
@@ -359,9 +366,7 @@ export default function AdminOrderDetailPage() {
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
                     />
                   </div>
-                  {updateStage.isPending && (
-                    <Spinner className="size-4 text-primary" />
-                  )}
+                  {updateStage.isPending && <Skeleton className="h-5 w-5" />}
                 </div>
                 <input
                   type="text"
@@ -377,10 +382,7 @@ export default function AdminOrderDetailPage() {
 
           {/* Shipping address */}
           <Section icon={<MapPin size={14} />} title="Shipping Address">
-            <p
-              className="text-sm text-foreground leading-relaxed"
-              style={FONT_SANS}
-            >
+            <p className="text-sm text-foreground leading-relaxed" style={FONT_SANS}>
               {order.shippingAddress.fullName}
               <br />
               {fmtAddr(order.shippingAddress)}
@@ -396,31 +398,21 @@ export default function AdminOrderDetailPage() {
           <Section icon={<User size={14} />} title="Customer">
             <Row label="Name" value={order.customerName ?? "—"} />
             <Row label="Email" value={order.customerEmail ?? "—"} />
-            <Row
-              label="Account"
-              value={order.customerId ? "Registered" : "Guest"}
-            />
+            <Row label="Account" value={order.customerId ? "Registered" : "Guest"} />
           </Section>
 
           {/* Financials */}
           <Section icon={<CreditCard size={14} />} title="Payment">
             <Row label="Subtotal" value={formatPrice(order.subtotal)} />
             {order.discountAmount > 0 && (
-              <Row
-                label="Discount"
-                value={`− ${formatPrice(order.discountAmount)}`}
-              />
+              <Row label="Discount" value={`− ${formatPrice(order.discountAmount)}`} />
             )}
             {order.shippingFee > 0 && (
               <Row label="Shipping" value={formatPrice(order.shippingFee)} />
             )}
             <Row
               label="Total (NGN)"
-              value={
-                <span className="font-semibold text-primary">
-                  {formatPrice(order.total)}
-                </span>
-              }
+              value={<span className="font-semibold text-primary">{formatPrice(order.total)}</span>}
             />
             {order.chargeCurrency !== "NGN" && order.chargeTotal != null && (
               <Row
@@ -428,49 +420,32 @@ export default function AdminOrderDetailPage() {
                 value={`${order.chargeCurrency} ${(order.chargeTotal / 100).toLocaleString()}`}
               />
             )}
-            {order.promoCode && (
-              <Row label="Promo code" value={order.promoCode} />
-            )}
+            {order.promoCode && <Row label="Promo code" value={order.promoCode} />}
             <Row label="Provider" value={order.paymentProvider} />
             <Row
               label="Reference"
               value={
-                <span className="font-mono text-[11px] break-all">
-                  {order.paymentReference}
-                </span>
+                <span className="font-mono text-[11px] break-all">{order.paymentReference}</span>
               }
             />
           </Section>
 
           {/* Shipping */}
           <Section icon={<Truck size={14} />} title="Shipping">
-            <Row
-              label="Status"
-              value={SHIPPING_STATUS_LABELS[order.shippingStatus]}
-            />
+            <Row label="Status" value={SHIPPING_STATUS_LABELS[order.shippingStatus]} />
             <Row label="Zone" value={order.shippingZoneName ?? "—"} />
-            <Row
-              label="Fee"
-              value={order.shippingFee ? formatPrice(order.shippingFee) : "—"}
-            />
+            <Row label="Fee" value={order.shippingFee ? formatPrice(order.shippingFee) : "—"} />
             <Row label="Source" value={order.shippingFeeSource ?? "—"} />
             {order.shippingQuote?.validUntil && (
-              <Row
-                label="Quote expires"
-                value={fmtDateTime(order.shippingQuote.validUntil)}
-              />
+              <Row label="Quote expires" value={fmtDateTime(order.shippingQuote.validUntil)} />
             )}
           </Section>
 
           {/* Timestamps */}
           <Section icon={<Clock size={14} />} title="Timestamps">
             <Row label="Created" value={fmtDateTime(order.createdAt)} />
-            {order.paidAt && (
-              <Row label="Paid" value={fmtDateTime(order.paidAt)} />
-            )}
-            {order.fulfilledAt && (
-              <Row label="Fulfilled" value={fmtDateTime(order.fulfilledAt)} />
-            )}
+            {order.paidAt && <Row label="Paid" value={fmtDateTime(order.paidAt)} />}
+            {order.fulfilledAt && <Row label="Fulfilled" value={fmtDateTime(order.fulfilledAt)} />}
           </Section>
         </div>
       </div>

@@ -9,7 +9,6 @@ import {
   useAdminPurchaseOrders,
   useAdminPurchaseOrderAction,
 } from "@labi/shared/hooks/use-api-v2.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { PageHeader } from "../_components/PageHeader.tsx";
 import { useRbac } from "@labi/shared/hooks/use-rbac.ts";

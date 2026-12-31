@@ -13,7 +13,6 @@ import {
   useAdminResolveReturn,
 } from "@labi/shared/hooks/use-api.ts";
 import type { ApiReturn } from "@labi/shared/lib/api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
@@ -374,8 +373,7 @@ export default function AdminReturnsPage() {
                   className="flex items-center gap-1.5 bg-primary text-primary-foreground px-4 py-2.5 text-xs tracking-[0.1em] uppercase font-semibold hover:bg-primary/90 cursor-pointer disabled:opacity-60"
                   style={FONT_SANS}
                 >
-                  {isMutating ? <Spinner className="size-3" /> : null}
-                  Save Inspection
+                  {isMutating ? "Saving…" : "Save Inspection"}
                 </button>
               )}
               {selected.status === "inspected" && (

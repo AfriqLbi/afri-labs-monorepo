@@ -13,7 +13,6 @@ import {
   useAdminCreateUser,
 } from "@labi/shared/hooks/use-api-v2.ts";
 import { useAdminCountries, useAdminStores } from "@labi/shared/hooks/use-api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
@@ -392,8 +391,7 @@ export default function AdminUsersPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {createUser.isPending ? <Spinner className="size-4" /> : null}
-                      Create User
+                      {createUser.isPending ? "Creating…" : "Create User"}
                     </button>
                     <button
                       type="button"
@@ -603,8 +601,7 @@ export default function AdminUsersPage() {
                       className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-3 text-xs tracking-[0.15em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60"
                       style={FONT_SANS}
                     >
-                      {assignRole.isPending ? <Spinner className="size-4" /> : null}
-                      Assign Role
+                      {assignRole.isPending ? "Assigning…" : "Assign Role"}
                     </button>
                     <button
                       type="button"

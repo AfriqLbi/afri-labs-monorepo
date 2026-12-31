@@ -22,7 +22,7 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import { adminMedia } from "@labi/shared/lib/api.ts";
 import type { ApiLookbookItem } from "@labi/shared/lib/api.ts";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
   Table,
   TableHeader,
@@ -227,11 +227,7 @@ function LookbookItemModal({
                         <Trash2 size={18} />
                       </button>
                     </div>
-                    {uploading && (
-                      <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                        <Spinner className="size-6 text-primary" />
-                      </div>
-                    )}
+                    {uploading && <Skeleton className="absolute inset-0" />}
                   </div>
                 ) : (
                   <label
@@ -364,7 +360,6 @@ function LookbookItemModal({
                 className="px-8 py-3 text-xs tracking-[0.15em] uppercase bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors disabled:opacity-60 flex items-center gap-2 cursor-pointer"
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
               >
-                {isSaving && <Spinner className="size-3.5" />}
                 {isSaving ? "Saving…" : isEdit ? "Save Changes" : "Add to Lookbook"}
               </button>
             </div>
@@ -475,12 +470,22 @@ export default function AdminLookbookPage() {
 
         {/* Content */}
         {isLoading ? (
-          <div className="flex items-center gap-3 py-16 text-muted-foreground">
-            <Spinner className="size-5" />
-            <span className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>
-              Loading…
-            </span>
-          </div>
+          <>
+            {/* Summary pill */}
+            <Skeleton className="h-3 w-40" />
+            {/* Grid — mirrors the lookbook grid layout */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+              {Array.from({ length: 10 }).map((_, i) => (
+                <div key={i} className="bg-card border border-border overflow-hidden">
+                  <Skeleton className="w-full" style={{ aspectRatio: "3/4" }} />
+                  <div className="p-3 space-y-2">
+                    <Skeleton className="h-4 w-3/4" />
+                    <Skeleton className="h-3 w-1/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         ) : isError ? (
           <div className="flex flex-col items-center gap-3 py-16 text-muted-foreground">
             <AlertTriangle size={28} className="text-destructive" />

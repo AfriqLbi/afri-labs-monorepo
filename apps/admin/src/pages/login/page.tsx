@@ -5,7 +5,7 @@ import { Eye, EyeOff, ArrowLeft, ShieldCheck, KeyRound } from "lucide-react";
 import { useAdminAuth } from "@labi/shared/hooks/use-auth.ts";
 import { ApiError } from "@labi/shared/lib/api-v2.ts";
 import { toast } from "sonner";
-import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
+import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 
 export default function AdminLoginPage() {
   const { login, isAuthenticated, isLoading } = useAdminAuth();
@@ -30,7 +30,31 @@ export default function AdminLoginPage() {
     }
   }, [isAuthenticated, isLoading, navigate, redirect]);
 
-  if (isLoading || isAuthenticated) return null;
+  if (isLoading || isAuthenticated)
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-6 py-12">
+        {/* Shimmer skeleton of the login card/form */}
+        <div className="w-full max-w-md space-y-8">
+          <Skeleton className="h-3 w-28" />
+          <div className="flex items-center gap-3">
+            <Skeleton className="w-[18px] h-[18px]" />
+            <Skeleton className="h-3 w-24" />
+          </div>
+          <Skeleton className="h-10 w-56" />
+          <Skeleton className="h-4 w-full" />
+          <div className="space-y-5 pt-6">
+            {[0, 1].map((i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-11 w-full" />
+              </div>
+            ))}
+            <Skeleton className="h-14 w-full" />
+          </div>
+          <Skeleton className="h-3 w-3/4 mx-auto" />
+        </div>
+      </div>
+    );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -247,15 +271,7 @@ export default function AdminLoginPage() {
               className="w-full bg-primary text-primary-foreground py-4 text-xs tracking-[0.2em] uppercase font-semibold hover:bg-primary/90 transition-colors disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
               style={{ fontFamily: "'Montserrat', sans-serif" }}
             >
-              {loading ? (
-                <>
-                  <Spinner className="size-4" /> Signing in…
-                </>
-              ) : totpRequired ? (
-                "Verify Code"
-              ) : (
-                "Sign In to Admin"
-              )}
+              {loading ? "Signing in…" : totpRequired ? "Verify Code" : "Sign In to Admin"}
             </button>
           </form>
 
