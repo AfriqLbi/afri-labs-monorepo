@@ -8,7 +8,7 @@ import { Plus, Package, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { useAdminSuppliers } from "@labi/shared/hooks/use-api-v2.ts";
-import { suppliers as suppliersApi } from "@labi/shared/lib/api-v2.ts";
+import { suppliers as suppliersApi, getCompanyId } from "@labi/shared/lib/api-v2.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
@@ -52,8 +52,15 @@ export default function AdminSuppliersPage() {
     e.preventDefault();
     setSaving(true);
     try {
+      // Prefer the resolved company id (env → cookie → localStorage) over a
+      // bare env read; an empty companyId must never reach the backend.
+      const companyId = getCompanyId();
+      if (!companyId) {
+        toast.error("No company selected — cannot create a supplier");
+        return;
+      }
       await suppliersApi.create({
-        companyId: import.meta.env.VITE_COMPANY_ID ?? "",
+        companyId,
         name: form.name,
         contactName: form.contactName || null,
         contactEmail: form.email || null,
