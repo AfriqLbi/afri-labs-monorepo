@@ -549,19 +549,32 @@ export const auth = {
     });
     return auth.login({ email: dto.email, password: dto.password });
   },
-  logout(ns: Namespace = "customer") {
+  async logout(ns: Namespace = "customer") {
+    // Capture both tokens BEFORE any credential clearing: the logout route is
+    // JWT-guarded, so the request must still carry the bearer access token
+    // while the refresh token travels in the body for server-side revocation.
+    const accessToken = getAccessToken(ns);
     const refreshToken = getRefreshToken(ns);
-    clearTokens(ns);
-    if (!refreshToken) return Promise.resolve();
-    return request<void>(
-      "POST",
-      "/auth/logout",
-      { refreshToken },
-      {
-        context: ns,
-        noRefresh: true,
-      },
-    ).catch(() => undefined);
+    if (!refreshToken) {
+      clearTokens(ns);
+      return;
+    }
+    try {
+      await request<void>(
+        "POST",
+        "/auth/logout",
+        { refreshToken },
+        {
+          context: ns,
+          token: accessToken ?? undefined,
+          noRefresh: true,
+        },
+      );
+    } catch {
+      /* backend unreachable — tear down the local session regardless */
+    } finally {
+      clearTokens(ns);
+    }
   },
   me(ns: Namespace = "customer") {
     return request<AuthUser>("GET", "/auth/me", undefined, {
