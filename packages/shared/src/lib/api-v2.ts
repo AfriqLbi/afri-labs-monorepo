@@ -271,6 +271,9 @@ export type VariantView = {
   currency: string | null;
   availableStock: number | null;
   inStock: boolean;
+  availabilityStatus: "in_stock" | "preorder" | "out_of_stock";
+  preorderEnabled: boolean;
+  preorderLeadDays: number | null;
 };
 
 export type ProductListItem = {
@@ -945,8 +948,22 @@ export const adminCatalogue = {
     sku: string;
     attributes?: Record<string, string>;
     isActive?: boolean;
+    initialStock?: number;
+    countryId?: string;
+    preorderEnabled?: boolean;
+    preorderLeadDays?: number;
+    initialPrice?: number;
+    initialCurrency?: string;
   }) {
     return request<OrgDoc>("POST", "/variants", dto, { context: "admin" });
+  },
+  updateVariantStockSettings(
+    variantId: string,
+    dto: { storeId: string; preorderEnabled?: boolean; preorderLeadDays?: number | null },
+  ) {
+    return request<OrgDoc>("PATCH", `/variants/${variantId}/stock-settings`, dto, {
+      context: "admin",
+    });
   },
   getVariant(id: string) {
     return request<OrgDoc>("GET", `/variants/${id}`, undefined, {

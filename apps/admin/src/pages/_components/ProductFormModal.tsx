@@ -2,7 +2,7 @@
  * ProductFormModal — three-step product creation matching backend-v2's model:
  *   Step 1: Master Product (company-level template: name, description, category, stock mode)
  *   Step 2: Store Product (per-store overrides: name, description, images)
- *   Step 3: Variants (per-size rows: SKU + price + initial stock)
+ *   Step 3: Variants (per-size rows: SKU + price + initial stock + preorder)
  *
  * Step 1 is mode-based when creating: "Use existing master" attaches a master
  * from the Master Products list (steps 2-3 then build the store listing and
@@ -21,9 +21,15 @@ import {
   useAdminUpdateProduct,
   useAdminMasterProducts,
 } from "@labi/shared/hooks/use-api.ts";
+import {
+  useProductVariants,
+  useAdminUpdateVariantStockSettings,
+  useAdminCreatePrice,
+} from "@labi/shared/hooks/use-api-v2.ts";
 import { adminMedia } from "@labi/shared/lib/api.ts";
 import type { ApiProduct } from "@labi/shared/lib/api.ts";
 import type { MasterProductView } from "@labi/shared/lib/api-v2.ts";
+import { useStoreScope } from "@labi/shared/hooks/use-api-v2.ts";
 import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
@@ -54,7 +60,11 @@ function emptyForm() {
     sku: "",
     sizes: "",
     price: "",
-    stock: "0",
+    // Per-size stock / preorder (create mode)
+    sizeStocks: {} as Record<string, string>,
+    sizePreorders: {} as Record<string, boolean>,
+    sizeLeadDays: {} as Record<string, string>,
+    sizePrices: {} as Record<string, string>,
   };
 }
 
@@ -73,7 +83,11 @@ function productToForm(p: ApiProduct) {
     sku: p.sku ?? "",
     sizes: (p.sizes ?? []).join(", "),
     price: String(p.price || ""),
-    stock: String(p.stock || "0"),
+    // Per-size stock / preorder — not pre-populated for edit (loaded from variants)
+    sizeStocks: {} as Record<string, string>,
+    sizePreorders: {} as Record<string, boolean>,
+    sizeLeadDays: {} as Record<string, string>,
+    sizePrices: {} as Record<string, string>,
   };
 }
 
@@ -98,8 +112,20 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const modeDefaulted = useRef(false);
 
+  // Edit mode — per-variant preorder overrides (variantId → { preorderEnabled, preorderLeadDays })
+  const [variantPreorders, setVariantPreorders] = useState<
+    Record<string, { preorderEnabled: boolean; preorderLeadDays: string }>
+  >({});
+
+  // Edit mode — per-variant price overrides (variantId → price string in major units)
+  const [variantPrices, setVariantPrices] = useState<Record<string, string>>({});
+
   const createMut = useAdminCreateProduct();
   const updateMut = useAdminUpdateProduct();
+  const createPriceMut = useAdminCreatePrice();
+  const updateStockSettingsMut = useAdminUpdateVariantStockSettings();
+  const { storeId, currency, country } = useStoreScope();
+  const minorUnit = country?.minorUnit ?? 100;
   const mastersQuery = useAdminMasterProducts({
     q: masterSearch || undefined,
     limit: masterLimit,
@@ -110,7 +136,15 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
   // snapshot is missing (e.g. a refetch replaced the items).
   const selectedMaster: MasterProductView | null =
     selectedMasterSnapshot ?? masters.find((m) => m.id === selectedMasterId) ?? null;
-  const isSaving = createMut.isPending || updateMut.isPending;
+  const isSaving =
+    createMut.isPending ||
+    updateMut.isPending ||
+    updateStockSettingsMut.isPending ||
+    createPriceMut.isPending;
+
+  // Edit mode — load existing variants for the stock/preorder section
+  const variantsQuery = useProductVariants(isEdit ? storeId : null, isEdit ? product!._id : null);
+  const variants = variantsQuery.data ?? [];
 
   useEffect(() => {
     if (open) {
@@ -120,6 +154,8 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
       setMasterSearchInput("");
       setMasterSearch("");
       setMasterLimit(100);
+      setVariantPreorders({});
+      setVariantPrices({});
       modeDefaulted.current = Boolean(product);
     }
   }, [open, product]);
@@ -231,10 +267,52 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
       images: form.images,
       status: form.status,
       price,
-      stock: parseInt(form.stock) || 0,
     };
 
     if (!isEdit) {
+      // Build per-size stock map from form.sizeStocks
+      const sizeDefs = form.sizes.trim()
+        ? form.sizes
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : ["default"];
+
+      const sizeStocksNum: Record<string, number> = {};
+      for (const sz of sizeDefs) {
+        sizeStocksNum[sz] = parseInt(form.sizeStocks[sz] ?? "0", 10) || 0;
+      }
+      dto.sizeStocks = sizeStocksNum;
+
+      // Per-size preorder maps
+      const sizePreordersMap: Record<string, boolean> = {};
+      const sizeLeadDaysMap: Record<string, number | null> = {};
+      for (const sz of sizeDefs) {
+        const key = sz === "One size" ? "default" : sz;
+        sizePreordersMap[key] = form.sizePreorders[key] ?? false;
+        sizeLeadDaysMap[key] =
+          form.sizePreorders[key] && form.sizeLeadDays[key]
+            ? parseInt(form.sizeLeadDays[key], 10) || null
+            : null;
+      }
+      dto.sizePreorders = sizePreordersMap;
+      dto.sizeLeadDays = sizeLeadDaysMap;
+
+      // Per-size prices — convert major units input to minor units for the API
+      const sizePricesMap: Record<string, number> = {};
+      for (const sz of sizeDefs) {
+        const key = sz === "One size" ? "default" : sz;
+        const raw = form.sizePrices[key] ?? "";
+        const major = parseFloat(raw);
+        if (raw && !isNaN(major) && major > 0) {
+          sizePricesMap[key] = Math.round(major * minorUnit);
+        }
+      }
+      if (Object.keys(sizePricesMap).length > 0) {
+        dto.sizePrices = sizePricesMap;
+      }
+      dto.currency = currency;
+
       // Shared variant payload — assembled once for both master modes so the
       // existing-master and new-master submit paths cannot drift.
       if (form.sizes.trim()) {
@@ -264,6 +342,46 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
     try {
       if (isEdit) {
         await updateMut.mutateAsync({ id: product!._id, dto });
+        // Fire updateVariantStockSettings for each changed variant
+        const variantUpdates = Object.entries(variantPreorders);
+        if (variantUpdates.length > 0 && storeId) {
+          await Promise.all(
+            variantUpdates.map(([variantId, settings]) =>
+              updateStockSettingsMut.mutateAsync({
+                variantId,
+                dto: {
+                  storeId,
+                  preorderEnabled: settings.preorderEnabled,
+                  preorderLeadDays:
+                    settings.preorderEnabled && settings.preorderLeadDays
+                      ? parseInt(settings.preorderLeadDays, 10) || null
+                      : null,
+                },
+              }),
+            ),
+          );
+        }
+        // Fire createPrice for each variant whose price was changed
+        if (storeId) {
+          const priceEntries = Object.entries(variantPrices).filter(([, v]) => {
+            const major = parseFloat(v);
+            return v !== "" && !isNaN(major) && major > 0;
+          });
+          if (priceEntries.length > 0) {
+            await Promise.all(
+              priceEntries.map(([variantId, majorStr]) =>
+                createPriceMut.mutateAsync({
+                  storeId,
+                  dto: {
+                    variantId,
+                    price: Math.round(parseFloat(majorStr) * minorUnit),
+                    currency,
+                  },
+                }),
+              ),
+            );
+          }
+        }
         toast.success("Product updated");
       } else {
         await createMut.mutateAsync(dto);
@@ -749,17 +867,265 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                       className="checkout-input"
                     />
                   </Field>
-                  <Field label="Initial Stock">
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.stock}
-                      onChange={(e) => set("stock", e.target.value)}
-                      placeholder="10"
-                      className="checkout-input"
-                    />
-                  </Field>
                 </div>
+
+                {/* Per-size stock & preorder (create mode only) */}
+                {!isEdit &&
+                  (() => {
+                    const sizeDefs = form.sizes.trim()
+                      ? form.sizes
+                          .split(",")
+                          .map((s) => s.trim())
+                          .filter(Boolean)
+                      : ["One size"];
+                    return (
+                      <div className="mt-4 space-y-2">
+                        <p
+                          className="text-[10px] tracking-[0.2em] uppercase text-muted-foreground"
+                          style={FONT_SANS}
+                        >
+                          Stock & Price per size
+                        </p>
+                        <div className="border border-border divide-y divide-border">
+                          {sizeDefs.map((sz) => {
+                            const key = sz === "One size" ? "default" : sz;
+                            const preorderOn = form.sizePreorders[key] ?? false;
+                            return (
+                              <div key={key} className="flex flex-col gap-2 p-3">
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <span
+                                    className="text-xs font-semibold text-foreground min-w-[3rem]"
+                                    style={FONT_SANS}
+                                  >
+                                    {sz}
+                                  </span>
+                                  <div className="flex items-center gap-1.5 flex-1">
+                                    <label
+                                      className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                      style={FONT_SANS}
+                                    >
+                                      Initial stock
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={1}
+                                      value={form.sizeStocks[key] ?? "0"}
+                                      onChange={(e) =>
+                                        setForm((f) => ({
+                                          ...f,
+                                          sizeStocks: { ...f.sizeStocks, [key]: e.target.value },
+                                        }))
+                                      }
+                                      className="checkout-input w-20"
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <label
+                                      className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                      style={FONT_SANS}
+                                    >
+                                      Price ({currency})
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step="any"
+                                      value={form.sizePrices[key] ?? ""}
+                                      onChange={(e) =>
+                                        setForm((f) => ({
+                                          ...f,
+                                          sizePrices: { ...f.sizePrices, [key]: e.target.value },
+                                        }))
+                                      }
+                                      placeholder="0.00"
+                                      className="checkout-input w-24"
+                                    />
+                                  </div>
+                                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={preorderOn}
+                                      onChange={(e) =>
+                                        setForm((f) => ({
+                                          ...f,
+                                          sizePreorders: {
+                                            ...f.sizePreorders,
+                                            [key]: e.target.checked,
+                                          },
+                                        }))
+                                      }
+                                      className="accent-primary"
+                                    />
+                                    <span
+                                      className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                      style={FONT_SANS}
+                                    >
+                                      Allow preorder
+                                    </span>
+                                  </label>
+                                </div>
+                                {preorderOn && (
+                                  <div className="flex items-center gap-2 pl-0 sm:pl-16">
+                                    <label
+                                      className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                      style={FONT_SANS}
+                                    >
+                                      Lead days
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      step={1}
+                                      value={form.sizeLeadDays[key] ?? ""}
+                                      onChange={(e) =>
+                                        setForm((f) => ({
+                                          ...f,
+                                          sizeLeadDays: {
+                                            ...f.sizeLeadDays,
+                                            [key]: e.target.value,
+                                          },
+                                        }))
+                                      }
+                                      placeholder="14"
+                                      className="checkout-input w-20"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                {/* Stock & Preorder section (edit mode) */}
+                {isEdit && (
+                  <div className="mt-4 space-y-2">
+                    <p
+                      className="text-[10px] tracking-[0.2em] uppercase text-muted-foreground"
+                      style={FONT_SANS}
+                    >
+                      Stock, Price &amp; Preorder
+                    </p>
+                    {variantsQuery.isLoading ? (
+                      <div className="space-y-2">
+                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-10 w-full" />
+                      </div>
+                    ) : variants.length === 0 ? (
+                      <p className="text-xs text-muted-foreground" style={FONT_SANS}>
+                        No variants found.
+                      </p>
+                    ) : (
+                      <div className="border border-border divide-y divide-border">
+                        {variants.map((v) => {
+                          const sizeLabel = v.attributes?.size ?? "One size";
+                          const current = variantPreorders[v._id] ?? {
+                            preorderEnabled: v.preorderEnabled ?? false,
+                            preorderLeadDays: String(v.preorderLeadDays ?? ""),
+                          };
+                          const preorderOn = current.preorderEnabled;
+                          return (
+                            <div key={v._id} className="flex flex-col gap-2 p-3">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span
+                                  className="text-xs font-semibold text-foreground min-w-[3rem]"
+                                  style={FONT_SANS}
+                                >
+                                  {sizeLabel}
+                                </span>
+                                <span
+                                  className="text-[10px] text-muted-foreground"
+                                  style={FONT_SANS}
+                                >
+                                  Stock: {v.availableStock !== null ? v.availableStock : "—"}
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <label
+                                    className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                    style={FONT_SANS}
+                                  >
+                                    Price ({currency})
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step="any"
+                                    value={
+                                      variantPrices[v._id] ??
+                                      (v.priceMinorUnits != null
+                                        ? String(v.priceMinorUnits / minorUnit)
+                                        : "")
+                                    }
+                                    onChange={(e) =>
+                                      setVariantPrices((prev) => ({
+                                        ...prev,
+                                        [v._id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="0.00"
+                                    className="checkout-input w-24"
+                                  />
+                                </div>
+                                <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                                  <input
+                                    type="checkbox"
+                                    checked={preorderOn}
+                                    onChange={(e) =>
+                                      setVariantPreorders((prev) => ({
+                                        ...prev,
+                                        [v._id]: {
+                                          ...current,
+                                          preorderEnabled: e.target.checked,
+                                        },
+                                      }))
+                                    }
+                                    className="accent-primary"
+                                  />
+                                  <span
+                                    className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                    style={FONT_SANS}
+                                  >
+                                    Allow preorder
+                                  </span>
+                                </label>
+                              </div>
+                              {preorderOn && (
+                                <div className="flex items-center gap-2 pl-0 sm:pl-16">
+                                  <label
+                                    className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                    style={FONT_SANS}
+                                  >
+                                    Lead days
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    step={1}
+                                    value={current.preorderLeadDays}
+                                    onChange={(e) =>
+                                      setVariantPreorders((prev) => ({
+                                        ...prev,
+                                        [v._id]: {
+                                          ...current,
+                                          preorderLeadDays: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                    placeholder="14"
+                                    className="checkout-input w-20"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </Section>
 
               {/* Submit */}
