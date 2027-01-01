@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin — Organisation › Countries
  * List, create, and edit countries via GET/POST/PATCH /admin/countries.
  */
@@ -200,7 +200,7 @@ export default function AdminOrganisationCountriesPage() {
   const isPending = createCountry.isPending || updateCountry.isPending;
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 space-y-6">
       {/* Header */}
       <div className="flex items-end justify-between gap-4">
         <div>

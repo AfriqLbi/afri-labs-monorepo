@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin Currency Config page — GET/PATCH /v1/admin/currency-config
  *
  * Uses TanStack Query hooks for data fetching and mutation.
@@ -63,7 +63,7 @@ export default function AdminCurrencyPage() {
   };
 
   return (
-    <div className="p-8 space-y-8 max-w-2xl">
+    <div className="p-4 sm:p-6 space-y-8 max-w-2xl">
       <div>
         <p
           className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1"

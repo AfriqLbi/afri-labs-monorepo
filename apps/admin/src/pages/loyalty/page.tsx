@@ -150,7 +150,7 @@ function EarnRulesTab() {
               transition={{ duration: 0.28, ease: "easeOut" }}
               className="fixed top-0 right-0 h-full w-full max-w-md bg-background border-l border-border z-50 overflow-y-auto"
             >
-              <div className="p-8 space-y-6">
+              <div className="p-4 sm:p-6 space-y-6">
                 <div>
                   <p
                     className="text-[9px] tracking-[0.3em] uppercase text-primary mb-1"
@@ -339,7 +339,7 @@ function CustomerLookupTab() {
 
 export default function AdminLoyaltyPage() {
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
       <PageHeader title="Loyalty" description="Earn rules and customer points" />
       <Tabs defaultValue="rules">
         <TabsList>

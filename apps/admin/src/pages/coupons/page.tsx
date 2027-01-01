@@ -94,7 +94,7 @@ export default function AdminCouponsPage() {
   const list = (coupons ?? []) as CouponDoc[];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
       <PageHeader
         title="Coupons"
         description="Discount codes and promotional pricing"

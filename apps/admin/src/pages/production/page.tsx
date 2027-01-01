@@ -123,7 +123,7 @@ export default function AdminProductionPage() {
   const hasAny = catalogOrders.length > 0 || customOrders.length > 0;
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 space-y-6">
       <div>
         <p
           className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1"

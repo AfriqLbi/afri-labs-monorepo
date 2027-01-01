@@ -90,7 +90,7 @@ export default function AdminReportsPage() {
   };
 
   return (
-    <div className="p-8 space-y-10">
+    <div className="p-4 sm:p-6 space-y-10">
       {/* Header */}
       <div>
         <p className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1" style={FONT_SANS}>

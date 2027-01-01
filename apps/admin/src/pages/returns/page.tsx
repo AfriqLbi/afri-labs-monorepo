@@ -129,7 +129,7 @@ export default function AdminReturnsPage() {
     approve.isPending || receive.isPending || inspect.isPending || resolve.isPending;
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
       {/* Header */}
       <PageHeader
         title="Returns"

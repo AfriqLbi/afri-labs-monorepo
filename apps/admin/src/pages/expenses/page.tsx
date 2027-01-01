@@ -103,7 +103,7 @@ export default function AdminExpensesPage() {
   const list = (expenses ?? []) as ExpenseDoc[];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
       <PageHeader
         title="Expenses"
         description="Staff expense claims and approvals"
@@ -151,7 +151,10 @@ export default function AdminExpensesPage() {
                 const id = ex._id ?? "";
                 return (
                   <TableRow key={id}>
-                    <TableCell style={FONT_SERIF} className="text-sm">
+                    <TableCell
+                      style={FONT_SERIF}
+                      className="text-sm whitespace-normal max-w-[240px] break-words"
+                    >
                       {ex.description}
                     </TableCell>
                     <TableCell className="text-sm font-semibold text-primary" style={FONT_SANS}>

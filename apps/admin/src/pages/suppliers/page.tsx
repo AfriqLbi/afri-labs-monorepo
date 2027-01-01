@@ -81,7 +81,7 @@ export default function AdminSuppliersPage() {
   const list = (suppliers ?? []) as SupplierDoc[];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
       <PageHeader
         title="Suppliers"
         description="Vendor and supplier directory"

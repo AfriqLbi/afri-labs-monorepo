@@ -76,7 +76,7 @@ export default function AdminPurchaseOrdersPage() {
   const list = (pos ?? []) as PODoc[];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
       <PageHeader
         title="Purchase Orders"
         description="Inbound stock procurement"
