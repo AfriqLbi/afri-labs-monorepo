@@ -8,9 +8,10 @@ import { useEffect, useState } from "react";
 import { Plus, Pencil, Eye, Search, X, ChevronDown, Package, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAdminMasterProducts } from "@labi/shared/hooks/use-api.ts";
 import { useAdminMasterProductActions } from "@labi/shared/hooks/use-api-v2.ts";
+import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import type { MasterProductView } from "@labi/shared/lib/api-v2.ts";
 import { AdminTableSkeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import {
@@ -161,10 +162,12 @@ function MasterEditModal({
         id: master.id,
         dto: {
           name: form.name.trim(),
-          description: form.description.trim() || undefined,
+          // Explicit clears: an empty description and an unset gender are sent
+          // through ("" / null) so the backend nulls the stored value instead
+          // of silently keeping the previous one.
+          description: form.description.trim(),
           categories: form.categories,
-          // class-validator rejects "" for the gender enum — omit when unset.
-          gender: form.gender || undefined,
+          gender: form.gender || null,
           stockMode: form.stockMode,
           tags: form.tags,
         },
@@ -351,32 +354,48 @@ function MasterEditModal({
 
 export default function AdminMasterProductsPage() {
   const navigate = useNavigate();
-  const [searchInput, setSearchInput] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryInput, setCategoryInput] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [gender, setGender] = useState("");
+  const { isSuperAdmin } = useRbac();
+  // Filters live on the URL (?q=&category=&gender=) so they survive refresh and
+  // can be shared as links — parity with the Products page's ?master= filter.
+  // The free-text inputs keep local state so typing can be debounced before
+  // the param is written.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchQuery = searchParams.get("q") ?? "";
+  const categoryFilter = searchParams.get("category") ?? "";
+  const gender = searchParams.get("gender") ?? "";
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  const [categoryInput, setCategoryInput] = useState(categoryFilter);
   const [editMaster, setEditMaster] = useState<MasterProductView | null>(null);
   const [productModalOpen, setProductModalOpen] = useState(false);
-  // Result window — the endpoint pages with skip/limit and reports `total`, so
-  // widen the fetch window from the envelope instead of truncating at 100 rows.
+  // Result window — the endpoint caps a single fetch at 1000 rows and reports
+  // `total`, so widen the window (capped at the same 1000) instead of
+  // truncating at the first page.
   const [visibleCount, setVisibleCount] = useState(100);
+
+  const setFilterParam = (key: string, value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next, { replace: true });
+  };
 
   // Debounce the free-text filters (300ms) — same pattern as the Products page.
   // Any filter change restarts the result window from the first page.
   useEffect(() => {
-    setVisibleCount(100);
-    const t = setTimeout(() => setSearchQuery(searchInput.trim()), 300);
+    const t = setTimeout(() => {
+      if (searchInput.trim() !== searchQuery) setFilterParam("q", searchInput.trim());
+    }, 300);
     return () => clearTimeout(t);
   }, [searchInput]);
   useEffect(() => {
-    setVisibleCount(100);
-    const t = setTimeout(() => setCategoryFilter(categoryInput.trim()), 300);
+    const t = setTimeout(() => {
+      if (categoryInput.trim() !== categoryFilter) setFilterParam("category", categoryInput.trim());
+    }, 300);
     return () => clearTimeout(t);
   }, [categoryInput]);
   useEffect(() => {
     setVisibleCount(100);
-  }, [gender]);
+  }, [searchQuery, categoryFilter, gender]);
 
   const { data, isLoading, isError } = useAdminMasterProducts({
     q: searchQuery || undefined,
@@ -401,7 +420,7 @@ export default function AdminMasterProductsPage() {
   return (
     <ApiErrorBoundary label="Admin Master Products">
       <>
-        <div className="flex flex-col gap-6 p-6">
+        <div className="flex flex-col gap-6 p-4 sm:p-6">
           <PageHeader
             title="Master Products"
             description="Company-level templates shared by every store listing, variant, and price."
@@ -422,7 +441,10 @@ export default function AdminMasterProductsPage() {
                   />
                   {searchInput && (
                     <button
-                      onClick={() => setSearchInput("")}
+                      onClick={() => {
+                        setSearchInput("");
+                        setFilterParam("q", "");
+                      }}
                       aria-label="Clear search"
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                     >
@@ -441,7 +463,10 @@ export default function AdminMasterProductsPage() {
                   />
                   {categoryInput && (
                     <button
-                      onClick={() => setCategoryInput("")}
+                      onClick={() => {
+                        setCategoryInput("");
+                        setFilterParam("category", "");
+                      }}
                       aria-label="Clear category filter"
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                     >
@@ -454,7 +479,7 @@ export default function AdminMasterProductsPage() {
                   <select
                     aria-label="Gender"
                     value={gender}
-                    onChange={(e) => setGender(e.target.value)}
+                    onChange={(e) => setFilterParam("gender", e.target.value)}
                     className="checkout-input appearance-none pr-8 text-xs w-36"
                   >
                     <option value="">All genders</option>
@@ -611,13 +636,19 @@ export default function AdminMasterProductsPage() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <button
-                            onClick={() => setEditMaster(m)}
-                            title="Edit master product"
-                            className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-                          >
-                            <Pencil size={14} />
-                          </button>
+                          {/* Master writes (POST/PATCH /master-products) are
+                              super_admin-only on the backend — managers attach
+                              masters through product creation instead, so the
+                              edit pencil is hidden for them rather than 403ing. */}
+                          {isSuperAdmin && (
+                            <button
+                              onClick={() => setEditMaster(m)}
+                              title="Edit master product"
+                              className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                          )}
                           <button
                             onClick={() => viewListings(m)}
                             title="View store listings"
@@ -633,15 +664,17 @@ export default function AdminMasterProductsPage() {
               </Table>
             </div>
           )}
-          {/* Result-count / load-more affordance driven by the envelope's total */}
-          {!isLoading && !isError && mastersTotal > masters.length && (
+          {/* Result-count / load-more affordance driven by the envelope's total.
+              The endpoint caps one fetch at 1000 rows, so the widened window is
+              clamped to the same cap. */}
+          {!isLoading && !isError && mastersTotal > masters.length && masters.length < 1000 && (
             <div className="flex flex-wrap items-center gap-4">
               <p className="text-[10px] text-muted-foreground" style={FONT_SANS}>
                 Showing {masters.length} of {mastersTotal} master
                 {mastersTotal === 1 ? "" : "s"}
               </p>
               <button
-                onClick={() => setVisibleCount((c) => c + 100)}
+                onClick={() => setVisibleCount((c) => Math.min(c + 500, 1000))}
                 className="text-[10px] tracking-[0.15em] uppercase text-primary border-b border-primary pb-0.5 cursor-pointer"
                 style={FONT_SANS}
               >

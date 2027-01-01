@@ -85,8 +85,9 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
   const [selectedMasterId, setSelectedMasterId] = useState("");
   const [masterSearchInput, setMasterSearchInput] = useState("");
   const [masterSearch, setMasterSearch] = useState("");
-  // Load-more window for the master picker — the endpoint pages with skip/total,
-  // so widen the fetch window instead of silently truncating at the first 100.
+  // Load-more window for the master picker — the endpoint caps a single fetch
+  // at 1000 rows and reports total, so widen the window (clamped to the same
+  // cap) instead of silently truncating at the first page.
   const [masterLimit, setMasterLimit] = useState(100);
   // Snapshot of the chosen master, cached at selection time so the read-only
   // reference block survives later searches that filter it out of results.
@@ -247,6 +248,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
 
       if (masterMode === "new") {
         dto.masterName = form.masterName.trim();
+        dto.masterDescription = form.masterDescription.trim() || undefined;
         dto.categories = form.categories.length ? form.categories : undefined;
         dto.gender = form.gender || undefined;
         // Keep backward compat: set category from categories array for legacy callers
@@ -383,6 +385,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                               <option key={m.id} value={m.id}>
                                 {m.name}
                                 {(m.categories ?? []).length ? ` — ${m.categories.join(", ")}` : ""}
+                                {m.gender ? ` · ${m.gender}` : ""}
                                 {` · ${m.storeProductCount} listing${m.storeProductCount === 1 ? "" : "s"}`}
                               </option>
                             ))}
@@ -395,10 +398,10 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                             Showing {masters.length} of {mastersTotal} master
                             {mastersTotal === 1 ? "" : "s"}
                           </p>
-                          {masters.length < mastersTotal && (
+                          {masters.length < mastersTotal && masters.length < 1000 && (
                             <button
                               type="button"
-                              onClick={() => setMasterLimit((l) => l + 100)}
+                              onClick={() => setMasterLimit((l) => Math.min(l + 500, 1000))}
                               className="text-[10px] tracking-[0.15em] uppercase text-primary border-b border-primary pb-0.5 cursor-pointer"
                               style={FONT_SANS}
                             >
@@ -461,6 +464,18 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                           placeholder="Adunola Wrap Dress"
                           required
                           className="checkout-input"
+                        />
+                      </Field>
+                      <Field
+                        label="Master Description"
+                        hint="Template-level copy shared by every listing"
+                      >
+                        <textarea
+                          value={form.masterDescription}
+                          onChange={(e) => set("masterDescription", e.target.value)}
+                          placeholder="Hand-dyed wrap silhouette designed to be re-listed across stores…"
+                          rows={2}
+                          className="checkout-input resize-none w-full"
                         />
                       </Field>
 

@@ -1168,6 +1168,7 @@ export type AdminCreateProductInput = {
   masterProductId?: string;
   /** Step 1 (new-master mode only) — master template fields. */
   masterName?: string;
+  masterDescription?: string;
   category?: string;
   categories?: string[];
   gender?: string;
@@ -1245,8 +1246,11 @@ export const adminCatalog = {
       if (!companyId) throw new ApiError(400, "Company scope is required to create products.");
       const master = await v2AdminCatalogue.createMasterProduct({
         companyId,
-        name: String(body["title"] ?? body["name"] ?? ""),
-        description: (body["description"] as string | undefined) ?? undefined,
+        // Honour the dedicated master name/description when the caller sent one
+        // (new-master mode); otherwise fall back to the store listing's.
+        name: String(body["masterName"] ?? body["title"] ?? body["name"] ?? ""),
+        description:
+          ((body["masterDescription"] ?? body["description"]) as string | undefined) ?? undefined,
         category: (body["category"] as string | undefined) ?? undefined,
         categories: (body["categories"] as string[] | undefined) ?? undefined,
         gender: (body["gender"] as string | undefined) ?? undefined,
