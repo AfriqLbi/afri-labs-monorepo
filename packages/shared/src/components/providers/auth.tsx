@@ -44,6 +44,7 @@ import {
   type AuthUser as V2AuthUser,
 } from "../../lib/api-v2.ts";
 import { COOKIE_NAMES, readCookie } from "../../lib/cookies.ts";
+import { queryClient } from "./query-client.tsx";
 
 /** Store preference read order: functional cookie first, legacy localStorage second. */
 function readStoredStoreId(): string | null {
@@ -407,10 +408,22 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await apiAdminAuth.logout();
+    try {
+      await apiAdminAuth.logout();
+    } catch {
+      /* backend unreachable — clear the local session regardless */
+    }
     clearUser(ADMIN_USER_KEY);
     clearRoles();
+    setCompanyId(null);
     setUser(null);
+    // Drop cached admin screens so nothing from this session leaks into the
+    // next one (the query cache outlives the auth state).
+    try {
+      queryClient.clear();
+    } catch {
+      /* ignore */
+    }
     toast.success("Admin signed out");
   }, []);
 

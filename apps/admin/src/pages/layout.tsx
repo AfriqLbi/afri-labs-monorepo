@@ -1,13 +1,25 @@
 ﻿import { useState } from "react";
-import { Outlet } from "react-router-dom";
-import { Menu } from "lucide-react";
+import { Outlet, useNavigate } from "react-router-dom";
+import { LogOut, Menu } from "lucide-react";
 import AdminSidebar from "./_components/AdminSidebar.tsx";
 import { ApiErrorBoundary } from "@/components/ApiErrorBoundary.tsx";
+import { useAdminAuth } from "@labi/shared/hooks/use-auth.ts";
 import { Sheet, SheetContent, SheetTrigger } from "@labi/shared/components/ui/sheet.tsx";
 import { Button } from "@labi/shared/components/ui/button.tsx";
 
 export default function AdminLayout() {
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const { logout } = useAdminAuth();
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch {
+      /* local session is cleared either way */
+    }
+    navigate("/login", { replace: true });
+  };
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -48,6 +60,16 @@ export default function AdminLayout() {
           >
             Admin
           </span>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Sign out"
+            onClick={handleLogout}
+            className="ml-auto text-muted-foreground hover:text-destructive"
+          >
+            <LogOut size={18} />
+          </Button>
         </div>
 
         <main className="flex-1 overflow-y-auto">
