@@ -60,12 +60,7 @@ export default function ProductCard({ product, index }: Props) {
             }}
             className="absolute top-4 right-4 w-9 h-9 bg-background/80 backdrop-blur-sm flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 cursor-pointer hover:bg-primary"
           >
-            <Heart
-              size={15}
-              className={
-                wished ? "text-primary fill-primary" : "text-foreground"
-              }
-            />
+            <Heart size={15} className={wished ? "text-primary fill-primary" : "text-foreground"} />
           </button>
           <div className="absolute bottom-0 left-0 right-0 bg-primary text-primary-foreground py-3.5 translate-y-full group-hover:translate-y-0 transition-transform duration-300 flex items-center justify-center gap-2">
             <ShoppingBag size={14} />
@@ -94,12 +89,9 @@ export default function ProductCard({ product, index }: Props) {
           >
             {/* Skeleton while currency loads to avoid layout shift */}
             {isLoading ? (
-              <span
-                className="inline-block w-16 h-4 bg-muted animate-pulse"
-                aria-hidden="true"
-              />
+              <span className="inline-block w-16 h-4 bg-muted animate-pulse" aria-hidden="true" />
             ) : (
-              formatAmount(product.price * 100)
+              formatAmount(product.price * 100, product.currency)
             )}
           </p>
           {product.originalPrice && (
@@ -107,7 +99,7 @@ export default function ProductCard({ product, index }: Props) {
               className="text-muted-foreground text-sm line-through"
               style={{ fontFamily: "'Montserrat', sans-serif" }}
             >
-              {formatAmount(product.originalPrice * 100)}
+              {formatAmount(product.originalPrice * 100, product.currency)}
             </p>
           )}
         </div>

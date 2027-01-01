@@ -223,7 +223,8 @@ export type ApiProduct = {
   categorySlug: string;
   categoryId: string; // ObjectId â€” needed to prefill edit form
   categories: { id: string; name: string; slug: string }[];
-  price: number; // always full NGN (naira), never kobo
+  currency: string; // ISO 4217 code for the store this product belongs to
+  price: number; // full major units (naira / GBP / etc.), never kobo
   compareAtPrice: number | null;
   stock: number;
   reserved: number;
@@ -273,8 +274,9 @@ export function normaliseProduct(raw: any): ApiProduct {
               slug: raw.categorySlug ?? raw.category?.slug ?? "",
             },
           ],
-    // priceBase = full NGN naira (new API); price = full NGN naira (old API)
+    // priceBase = full naira/major-units (new API); price = full NGN (old API)
     price: raw.priceBase ?? raw.price ?? 0,
+    currency: raw.currency ?? "NGN",
     compareAtPrice: raw.compareAtPrice ?? null,
     stock: raw.stock ?? 0,
     reserved: raw.reserved ?? 0,

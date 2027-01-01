@@ -127,9 +127,7 @@ export default function CartDrawer() {
                       style={{ fontFamily: "'Montserrat', sans-serif" }}
                     >
                       Discount
-                      {serverCart?.promoCode
-                        ? ` (${serverCart.promoCode})`
-                        : ""}
+                      {serverCart?.promoCode ? ` (${serverCart.promoCode})` : ""}
                     </span>
                     <span
                       className="text-sm text-primary"
@@ -291,7 +289,7 @@ function CartItemRow({ item, onRemove, onUpdateQty }: CartItemRowProps) {
             className="text-sm font-semibold text-primary"
             style={{ fontFamily: "'Montserrat', sans-serif" }}
           >
-            {formatAmount(item.product.price * item.quantity * 100)}
+            {formatAmount(item.product.price * item.quantity * 100, item.product.currency)}
           </p>
         </div>
       </div>

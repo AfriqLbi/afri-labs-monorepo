@@ -3,6 +3,7 @@ export type Product = {
   _id?: string; // MongoDB ObjectId (used for backend API calls)
   name: string;
   price: number;
+  currency?: string; // ISO 4217 code; defaults to "NGN" when absent
   originalPrice?: number;
   category: "women" | "men" | "accessories" | "prints";
   tags: string[];

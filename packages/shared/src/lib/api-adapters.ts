@@ -242,6 +242,7 @@ export function toApiProduct(
     categoryId: item.masterProductId,
     categories: [{ id: item.masterProductId, name: categoryName, slug: categorySlug }],
     price: item.fromPriceMinorUnits != null ? major(item.fromPriceMinorUnits) : 0,
+    currency: item.currency ?? "NGN",
     compareAtPrice: null,
     stock: item.totalAvailableStock ?? 0,
     reserved: 0,

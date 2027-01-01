@@ -29,6 +29,10 @@ export default function CurrencySwitcher() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
+  // Hide when there is nothing to switch between — showing the picker would
+  // imply FX conversion that does not happen (decision D4).
+  if (!isLoading && enabledCurrencies.length <= 1) return null;
+
   const activeRate = rates.find((r) => r.currency === activeCurrency);
   const activeFlag = activeRate?.flag ?? "🌍";
   const activeCode = activeCurrency;
@@ -100,7 +104,10 @@ export default function CurrencySwitcher() {
       <button
         ref={triggerRef}
         disabled={isLoading}
-        onClick={() => { setOpen((o) => !o); setFocusIdx(enabledCurrencies.indexOf(activeCurrency)); }}
+        onClick={() => {
+          setOpen((o) => !o);
+          setFocusIdx(enabledCurrencies.indexOf(activeCurrency));
+        }}
         onKeyDown={handleTriggerKey}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -152,7 +159,10 @@ export default function CurrencySwitcher() {
                   role="option"
                   aria-selected={isActive}
                   tabIndex={-1}
-                  onClick={() => { setCurrency(code); setOpen(false); }}
+                  onClick={() => {
+                    setCurrency(code);
+                    setOpen(false);
+                  }}
                   onMouseEnter={() => setFocusIdx(idx)}
                   className={[
                     "flex items-center gap-2.5 px-4 py-2.5 cursor-pointer",
@@ -160,8 +170,8 @@ export default function CurrencySwitcher() {
                     isActive
                       ? "text-primary"
                       : isFocused
-                      ? "text-foreground bg-muted/60"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted/40",
+                        ? "text-foreground bg-muted/60"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/40",
                   ].join(" ")}
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
