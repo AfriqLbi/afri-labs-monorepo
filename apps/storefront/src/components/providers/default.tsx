@@ -14,6 +14,7 @@ import { CookieConsent } from "@/components/CookieConsent.tsx";
 import SwUpdatePrompt from "@/components/SwUpdatePrompt.tsx";
 import { IosInstallPrompt } from "@/components/IosInstallPrompt.tsx";
 import { LabiSplash } from "@/components/LabiSplash.tsx";
+import { UnsupportedCountryPrompt } from "@/components/UnsupportedCountryPrompt.tsx";
 
 /** ISO code from the /:country URL segment, when present. */
 function pathCountryIso(): string | undefined {
@@ -36,6 +37,7 @@ export function DefaultProviders({ children }: { children: React.ReactNode }) {
                       <Toaster />
                       <CartDrawer />
                       <CookieConsent />
+                      <UnsupportedCountryPrompt />
                       <SwUpdatePrompt />
                       <IosInstallPrompt />
                       {children}

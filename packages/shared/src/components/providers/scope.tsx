@@ -76,6 +76,10 @@ type ScopeValue = {
   isLoading: boolean;
   setCountryId: (id: string) => void;
   setStoreId: (id: string) => void;
+  /** True when the visitor's IP-detected country is not in the registered countries list. */
+  unsupportedCountry: boolean;
+  /** Country name from the ipapi.co response, if available. */
+  unsupportedCountryName?: string;
 };
 
 const ScopeContext = createContext<ScopeValue | null>(null);
@@ -103,6 +107,10 @@ export function StoreScopeProvider({
     readKey(COOKIE_NAMES.countryId),
   );
   const [storeId, setStoreIdState] = useState<string | null>(() => readKey(COOKIE_NAMES.storeId));
+  const [unsupportedCountry, setUnsupportedCountry] = useState(false);
+  const [unsupportedCountryName, setUnsupportedCountryName] = useState<string | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     if (countries.length === 0) return;
@@ -141,13 +149,15 @@ export function StoreScopeProvider({
     let cancelled = false;
     (async () => {
       let detected: SelectorCountry | undefined;
+      let detectedName: string | undefined;
       try {
         const res = await fetch("https://ipapi.co/json/", {
           signal: AbortSignal.timeout(4000),
         });
         if (res.ok) {
-          const data = (await res.json()) as { country_code?: string };
+          const data = (await res.json()) as { country_code?: string; country_name?: string };
           const iso = (data.country_code ?? "").toLowerCase();
+          detectedName = data.country_name;
           if (iso) {
             detected = countries.find((c) => c.isoCode?.toLowerCase() === iso);
           }
@@ -156,6 +166,10 @@ export function StoreScopeProvider({
         /* offline or blocked — fall back below */
       }
       if (cancelled) return;
+      if (detected === undefined) {
+        setUnsupportedCountry(true);
+        setUnsupportedCountryName(detectedName);
+      }
       apply(detected ?? countries[0]);
     })();
 
@@ -207,8 +221,20 @@ export function StoreScopeProvider({
       isLoading,
       setCountryId,
       setStoreId,
+      unsupportedCountry,
+      unsupportedCountryName,
     }),
-    [companyId, countries, country, store, isLoading, setCountryId, setStoreId],
+    [
+      companyId,
+      countries,
+      country,
+      store,
+      isLoading,
+      setCountryId,
+      setStoreId,
+      unsupportedCountry,
+      unsupportedCountryName,
+    ],
   );
 
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
