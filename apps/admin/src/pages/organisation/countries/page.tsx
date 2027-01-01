@@ -526,21 +526,22 @@ export default function AdminOrganisationCountriesPage() {
                       </label>
                       <div className="flex flex-wrap gap-x-5 gap-y-2.5">
                         {KNOWN_FEATURE_FLAGS.map((key) => (
-                          <label key={key} className="flex items-center gap-2 cursor-pointer group">
-                            {/* Custom checkbox — visible in both checked and unchecked states */}
-                            <button
-                              type="button"
+                          <div
+                            key={key}
+                            className="flex items-center gap-2 cursor-pointer"
+                            onClick={() =>
+                              setForm((p) => ({
+                                ...p,
+                                featureFlags: {
+                                  ...p.featureFlags,
+                                  [key]: !p.featureFlags[key],
+                                },
+                              }))
+                            }
+                          >
+                            <div
                               role="checkbox"
                               aria-checked={form.featureFlags[key]}
-                              onClick={() =>
-                                setForm((p) => ({
-                                  ...p,
-                                  featureFlags: {
-                                    ...p.featureFlags,
-                                    [key]: !p.featureFlags[key],
-                                  },
-                                }))
-                              }
                               className={`w-4 h-4 shrink-0 border flex items-center justify-center transition-colors ${
                                 form.featureFlags[key]
                                   ? "bg-primary border-primary"
@@ -554,14 +555,14 @@ export default function AdminOrganisationCountriesPage() {
                                   strokeWidth={3}
                                 />
                               )}
-                            </button>
+                            </div>
                             <span
-                              className="text-[10px] tracking-[0.1em] uppercase text-foreground"
+                              className="text-[10px] tracking-[0.1em] uppercase text-foreground select-none"
                               style={FONT_SANS}
                             >
                               {FEATURE_FLAG_LABELS[key]}
                             </span>
-                          </label>
+                          </div>
                         ))}
                       </div>
                     </div>
