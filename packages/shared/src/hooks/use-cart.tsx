@@ -23,11 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import {
-  ApiError,
-  type ServerCart,
-  type ServerCartLine,
-} from "../lib/api.ts";
+import { ApiError, type ServerCart, type ServerCartLine } from "../lib/api.ts";
 import {
   cart as cartApi,
   getOrCreateSessionId,
@@ -46,6 +42,7 @@ export type CartItem = {
     _id: string;
     name: string;
     price: number; // unit price in major units (naira) — components ×100
+    currency?: string; // ISO 4217 code
     images: string[];
     availableStock?: number;
   };
@@ -66,23 +63,9 @@ type CartContextValue = {
   /** Subtotal in major units (naira, not kobo) */
   subtotal: number;
   itemCount: number;
-  addItem: (
-    productId: string,
-    qty?: number,
-    size?: string,
-    color?: string,
-  ) => Promise<void>;
-  removeItem: (
-    productId: string,
-    size?: string,
-    color?: string,
-  ) => Promise<void>;
-  updateQuantity: (
-    productId: string,
-    qty: number,
-    size?: string,
-    color?: string,
-  ) => Promise<void>;
+  addItem: (productId: string, qty?: number, size?: string, color?: string) => Promise<void>;
+  removeItem: (productId: string, size?: string, color?: string) => Promise<void>;
+  updateQuantity: (productId: string, qty: number, size?: string, color?: string) => Promise<void>;
   clearCart: () => Promise<void>;
   refetch: () => Promise<void>;
 };
@@ -165,12 +148,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           toast.error("Store is still loading — try again in a moment.");
           return;
         }
-        const variantId = await resolveVariantId(
-          storeId,
-          productId,
-          size,
-          color,
-        );
+        const variantId = await resolveVariantId(storeId, productId, size, color);
         if (!variantId) {
           toast.error("This item cannot be purchased yet.");
           return;
@@ -188,9 +166,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         await fetchCart();
         setIsOpen(true);
       } catch (err) {
-        toast.error(
-          err instanceof ApiError ? err.message : "Could not add item to cart",
-        );
+        toast.error(err instanceof ApiError ? err.message : "Could not add item to cart");
       }
     },
     [storeId, countryId, fetchCart],
@@ -199,12 +175,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const removeLineByVariant = useCallback(
     async (productId: string, size?: string, color?: string) => {
       if (!storeId) return;
-      const variantId = await resolveVariantId(
-        storeId,
-        productId,
-        size,
-        color,
-      );
+      const variantId = await resolveVariantId(storeId, productId, size, color);
       if (!variantId) {
         // Fallback: drop the first line of this product.
         const item = serverItems.find((i) => i.storeProductId === productId);
@@ -223,9 +194,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       try {
         await removeLineByVariant(productId, size, color);
       } catch (err) {
-        toast.error(
-          err instanceof ApiError ? err.message : "Could not remove item",
-        );
+        toast.error(err instanceof ApiError ? err.message : "Could not remove item");
       }
     },
     [removeLineByVariant],
@@ -239,12 +208,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           await removeLineByVariant(productId, size, color);
           return;
         }
-        const variantId = await resolveVariantId(
-          storeId,
-          productId,
-          size,
-          color,
-        );
+        const variantId = await resolveVariantId(storeId, productId, size, color);
         if (!variantId) return;
         // backend-v2 has no quantity update — replace the line with the new qty.
         await cartApi.removeItem(storeId, variantId);
@@ -257,9 +221,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         });
         await fetchCart();
       } catch (err) {
-        toast.error(
-          err instanceof ApiError ? err.message : "Could not update quantity",
-        );
+        toast.error(err instanceof ApiError ? err.message : "Could not update quantity");
       }
     },
     [storeId, countryId, removeLineByVariant, fetchCart],
@@ -292,6 +254,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           _id: item.storeProductId,
           name: meta?.name ?? "Item",
           price: meta ? meta.unitPrice / 100 : 0,
+          currency: meta?.currency ?? "NGN",
           images: meta?.image ? [meta.image] : [],
         },
         size: meta?.size ?? "—",
@@ -301,10 +264,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     ];
   });
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + item.product.price * item.quantity,
-    0,
-  );
+  const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   const itemCount = serverItems.reduce((sum, item) => sum + item.qty, 0);
 
   const serverCart: ServerCart | null = storeId

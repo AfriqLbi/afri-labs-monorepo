@@ -19,7 +19,6 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useOrder } from "@labi/shared/hooks/use-api.ts";
-import { formatPrice } from "@labi/shared/lib/products.ts";
 import { formatMinorUnits } from "@labi/shared/lib/currency.ts";
 import { Spinner } from "@labi/shared/components/ui/spinner.tsx";
 import Header from "../_components/Header.tsx";
@@ -102,14 +101,7 @@ function formatDateTime(iso: string) {
   });
 }
 function formatAddr(addr: ApiOrder["shippingAddress"]): string {
-  return [
-    addr.line1,
-    addr.line2,
-    addr.city,
-    addr.state,
-    addr.postcode,
-    addr.country,
-  ]
+  return [addr.line1, addr.line2, addr.city, addr.state, addr.postcode, addr.country]
     .filter(Boolean)
     .join(", ");
 }
@@ -145,12 +137,7 @@ export default function OrderTrackingPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const linkToken = searchParams.get("token") ?? undefined;
-  const {
-    data: order,
-    isLoading,
-    isError,
-    refetch,
-  } = useOrder(id ?? "", linkToken);
+  const { data: order, isLoading, isError, refetch } = useOrder(id ?? "", linkToken);
   const [requoting, setRequoting] = useState(false);
   const [paying, setPaying] = useState(false);
 
@@ -209,10 +196,8 @@ export default function OrderTrackingPage() {
   const whatsappHref = `https://wa.me/${WHATSAPP_NUMBER}?text=${whatsappText}`;
 
   const isQuoteOrder =
-    order.status === "awaiting_shipping_quote" ||
-    order.shippingStatus === "AWAITING_QUOTE";
-  const isQuoteReady =
-    order.shippingStatus === "QUOTED" && order.status === "pending_payment";
+    order.status === "awaiting_shipping_quote" || order.shippingStatus === "AWAITING_QUOTE";
+  const isQuoteReady = order.shippingStatus === "QUOTED" && order.status === "pending_payment";
   const isQuoteExpired = order.shippingStatus === "EXPIRED";
 
   // Quote validity
@@ -228,17 +213,13 @@ export default function OrderTrackingPage() {
       // For all other currencies (GBP, EUR, CAD, …) use Flutterwave.
       const paystackCurrencies = new Set(["NGN", "USD"]);
       const currency = order.chargeCurrency ?? "NGN";
-      const provider = paystackCurrencies.has(currency)
-        ? "paystack"
-        : "flutterwave";
+      const provider = paystackCurrencies.has(currency) ? "paystack" : "flutterwave";
       const result = await ordersApi.pay(id!, provider, linkToken);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const url = (result as any).checkoutUrl;
       if (url) window.location.href = url;
     } catch (err) {
-      toast.error(
-        err instanceof ApiError ? err.message : "Could not initiate payment",
-      );
+      toast.error(err instanceof ApiError ? err.message : "Could not initiate payment");
     } finally {
       setPaying(false);
     }
@@ -251,9 +232,7 @@ export default function OrderTrackingPage() {
       toast.success("Re-quote requested. We'll email you once the fee is set.");
       refetch();
     } catch (err) {
-      toast.error(
-        err instanceof ApiError ? err.message : "Could not request a requote",
-      );
+      toast.error(err instanceof ApiError ? err.message : "Could not request a requote");
     } finally {
       setRequoting(false);
     }
@@ -361,29 +340,26 @@ export default function OrderTrackingPage() {
               )}
 
               {/* Pending payment (non-quote, has checkout URL) */}
-              {order.status === "pending_payment" &&
-                !isQuoteReady &&
-                order.checkoutUrl && (
-                  <div className="bg-primary/5 border border-primary/20 px-5 py-4 flex gap-3 items-start">
-                    <div className="w-2 h-2 bg-primary mt-1 shrink-0" />
-                    <div>
-                      <p
-                        className="text-sm font-light text-foreground leading-relaxed mb-2"
-                        style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                      >
-                        Your order is awaiting payment. Complete payment to
-                        begin production.
-                      </p>
-                      <a
-                        href={order.checkoutUrl}
-                        className="text-xs tracking-[0.2em] uppercase text-primary underline underline-offset-4"
-                        style={{ fontFamily: "'Montserrat', sans-serif" }}
-                      >
-                        Complete Payment →
-                      </a>
-                    </div>
+              {order.status === "pending_payment" && !isQuoteReady && order.checkoutUrl && (
+                <div className="bg-primary/5 border border-primary/20 px-5 py-4 flex gap-3 items-start">
+                  <div className="w-2 h-2 bg-primary mt-1 shrink-0" />
+                  <div>
+                    <p
+                      className="text-sm font-light text-foreground leading-relaxed mb-2"
+                      style={{ fontFamily: "'Cormorant Garamond', serif" }}
+                    >
+                      Your order is awaiting payment. Complete payment to begin production.
+                    </p>
+                    <a
+                      href={order.checkoutUrl}
+                      className="text-xs tracking-[0.2em] uppercase text-primary underline underline-offset-4"
+                      style={{ fontFamily: "'Montserrat', sans-serif" }}
+                    >
+                      Complete Payment →
+                    </a>
                   </div>
-                )}
+                </div>
+              )}
 
               {/* Production timeline */}
               {(order.status === "paid" || order.status === "fulfilled") && (
@@ -414,23 +390,16 @@ export default function OrderTrackingPage() {
                                 className={`w-8 h-8 flex items-center justify-center border-2 transition-all ${isCompleted ? "bg-primary border-primary text-primary-foreground" : isCurrent ? "bg-primary/10 border-primary text-primary" : "bg-background border-border text-muted-foreground"}`}
                               >
                                 {isCompleted ? (
-                                  <CheckCircle
-                                    size={14}
-                                    className="text-primary-foreground"
-                                  />
+                                  <CheckCircle size={14} className="text-primary-foreground" />
                                 ) : (
-                                  <span className="text-current">
-                                    {stage.icon}
-                                  </span>
+                                  <span className="text-current">{stage.icon}</span>
                                 )}
                               </div>
                               {isCurrent && (
                                 <div className="absolute inset-0 border-2 border-primary animate-ping opacity-30" />
                               )}
                             </div>
-                            <div
-                              className={`pt-1 pb-2 ${isPending ? "opacity-40" : ""}`}
-                            >
+                            <div className={`pt-1 pb-2 ${isPending ? "opacity-40" : ""}`}>
                               <p
                                 className={`text-xs font-semibold tracking-wide mb-0.5 ${isCompleted || isCurrent ? "text-foreground" : "text-muted-foreground"}`}
                                 style={{
@@ -550,7 +519,10 @@ export default function OrderTrackingPage() {
                           className="text-sm font-semibold text-primary mt-1"
                           style={{ fontFamily: "'Montserrat', sans-serif" }}
                         >
-                          {formatPrice(item.unitPrice * item.qty)}
+                          {formatMinorUnits(
+                            Math.round(item.unitPrice * item.qty * 100),
+                            order.chargeCurrency ?? "NGN",
+                          )}
                         </p>
                       </div>
                     </div>
@@ -570,7 +542,10 @@ export default function OrderTrackingPage() {
                       className="text-sm text-foreground"
                       style={{ fontFamily: "'Montserrat', sans-serif" }}
                     >
-                      {formatPrice(order.subtotal)}
+                      {formatMinorUnits(
+                        Math.round(order.subtotal * 100),
+                        order.chargeCurrency ?? "NGN",
+                      )}
                     </span>
                   </div>
                   {order.discountAmount > 0 && (
@@ -585,7 +560,11 @@ export default function OrderTrackingPage() {
                         className="text-sm text-primary"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
-                        −{formatPrice(order.discountAmount)}
+                        −
+                        {formatMinorUnits(
+                          Math.round(order.discountAmount * 100),
+                          order.chargeCurrency ?? "NGN",
+                        )}
                       </span>
                     </div>
                   )}
@@ -596,9 +575,7 @@ export default function OrderTrackingPage() {
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
                         Shipping
-                        {order.shippingZoneName
-                          ? ` · ${order.shippingZoneName}`
-                          : ""}
+                        {order.shippingZoneName ? ` · ${order.shippingZoneName}` : ""}
                       </span>
                       <span
                         className="text-sm text-foreground"
@@ -615,7 +592,10 @@ export default function OrderTrackingPage() {
                               ),
                               order.chargeCurrency,
                             )
-                          : formatPrice(order.shippingFee ?? 0)}
+                          : formatMinorUnits(
+                              Math.round((order.shippingFee ?? 0) * 100),
+                              order.chargeCurrency ?? "NGN",
+                            )}
                       </span>
                     </div>
                   )}
@@ -651,16 +631,13 @@ export default function OrderTrackingPage() {
                             className="text-xl font-semibold text-primary block"
                             style={{ fontFamily: "'Montserrat', sans-serif" }}
                           >
-                            {formatMinorUnits(
-                              order.chargeTotal,
-                              order.chargeCurrency,
-                            )}
+                            {formatMinorUnits(order.chargeTotal, order.chargeCurrency)}
                           </span>
                           <span
                             className="text-xs text-muted-foreground"
                             style={{ fontFamily: "'Montserrat', sans-serif" }}
                           >
-                            ≈ {formatPrice(order.total)}
+                            ≈ {formatMinorUnits(Math.round(order.total * 100), "NGN")}
                           </span>
                         </>
                       ) : (
@@ -669,8 +646,11 @@ export default function OrderTrackingPage() {
                           style={{ fontFamily: "'Montserrat', sans-serif" }}
                         >
                           {order.shippingStatus === "AWAITING_QUOTE"
-                            ? `${formatPrice(order.total)} + shipping`
-                            : formatPrice(order.total)}
+                            ? `${formatMinorUnits(Math.round(order.total * 100), order.chargeCurrency ?? "NGN")} + shipping`
+                            : formatMinorUnits(
+                                Math.round(order.total * 100),
+                                order.chargeCurrency ?? "NGN",
+                              )}
                         </span>
                       )}
                     </div>
@@ -822,8 +802,7 @@ function ShippingQuoteTimeline({
 
       {/* Quote details */}
       {order.shippingQuote &&
-        (order.shippingStatus === "QUOTED" ||
-          order.shippingStatus === "PAID") && (
+        (order.shippingStatus === "QUOTED" || order.shippingStatus === "PAID") && (
           <div
             className="bg-muted/30 border border-border px-4 py-3 space-y-1.5 text-xs"
             style={{ fontFamily: "'Montserrat', sans-serif" }}
@@ -834,10 +813,7 @@ function ShippingQuoteTimeline({
                   Shipping fee
                 </span>
                 <span className="text-primary font-semibold">
-                  {formatMinorUnits(
-                    order.shippingQuote.amount,
-                    order.chargeCurrency ?? "NGN",
-                  )}
+                  {formatMinorUnits(order.shippingQuote.amount, order.chargeCurrency ?? "NGN")}
                 </span>
               </div>
             )}
@@ -846,9 +822,7 @@ function ShippingQuoteTimeline({
                 <span className="text-muted-foreground uppercase tracking-wide text-[10px]">
                   Carrier
                 </span>
-                <span className="text-foreground">
-                  {order.shippingQuote.carrier}
-                </span>
+                <span className="text-foreground">{order.shippingQuote.carrier}</span>
               </div>
             )}
             {order.shippingQuote.etaDays && (
@@ -856,9 +830,7 @@ function ShippingQuoteTimeline({
                 <span className="text-muted-foreground uppercase tracking-wide text-[10px]">
                   Est. delivery
                 </span>
-                <span className="text-foreground">
-                  {order.shippingQuote.etaDays} days
-                </span>
+                <span className="text-foreground">{order.shippingQuote.etaDays} days</span>
               </div>
             )}
             {order.shippingQuote.validUntil && (
@@ -866,11 +838,7 @@ function ShippingQuoteTimeline({
                 <span className="text-muted-foreground uppercase tracking-wide text-[10px]">
                   Quote valid until
                 </span>
-                <span
-                  className={
-                    quoteExpired ? "text-destructive" : "text-foreground"
-                  }
-                >
+                <span className={quoteExpired ? "text-destructive" : "text-foreground"}>
                   {formatDateTime(order.shippingQuote.validUntil)}
                 </span>
               </div>
@@ -891,8 +859,8 @@ function ShippingQuoteTimeline({
         >
           <Clock size={15} className="text-primary mt-0.5 shrink-0" />
           <p>
-            We're preparing your shipping quote. You'll receive an email once
-            it's ready — usually within 24 hours.
+            We're preparing your shipping quote. You'll receive an email once it's ready — usually
+            within 24 hours.
           </p>
         </div>
       )}
@@ -924,13 +892,9 @@ function ShippingQuoteTimeline({
             className="flex items-start gap-3 text-sm text-muted-foreground"
             style={{ fontFamily: "'Cormorant Garamond', serif" }}
           >
-            <AlertCircle
-              size={15}
-              className="text-destructive mt-0.5 shrink-0"
-            />
+            <AlertCircle size={15} className="text-destructive mt-0.5 shrink-0" />
             <p>
-              Your shipping quote has expired. Request a new one and we'll get
-              back to you promptly.
+              Your shipping quote has expired. Request a new one and we'll get back to you promptly.
             </p>
           </div>
           <button

@@ -1,14 +1,7 @@
 ﻿import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  ArrowLeft,
-  Heart,
-  ShoppingBag,
-  ChevronDown,
-  ChevronRight,
-  Share2,
-} from "lucide-react";
+import { ArrowLeft, Heart, ShoppingBag, ChevronDown, ChevronRight, Share2 } from "lucide-react";
 import { formatPrice } from "@labi/shared/lib/products.ts";
 import Header from "../../_components/Header.tsx";
 import Footer from "../../_components/Footer.tsx";
@@ -30,6 +23,7 @@ function toLocalProduct(p: ApiProduct) {
     _id: p._id, // ObjectId for backend API calls (order creation)
     name: p.title,
     price: p.price,
+    currency: p.currency,
     originalPrice: p.compareAtPrice ?? undefined,
     category: p.categorySlug as "women" | "men" | "accessories" | "prints",
     tags: p.tags,
@@ -40,9 +34,7 @@ function toLocalProduct(p: ApiProduct) {
     images:
       p.images.length > 0
         ? p.images
-        : [
-            "https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?w=800&q=80",
-          ],
+        : ["https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?w=800&q=80"],
     description: p.description,
     details: p.specs.map((s) => `${s.label}: ${s.value}`),
     inStock: p.stock - p.reserved > 0,
@@ -151,13 +143,7 @@ export default function ProductDetailPage() {
   );
 }
 
-function ProductDetail({
-  product,
-  similar,
-}: {
-  product: ApiProduct;
-  similar: ApiProduct[];
-}) {
+function ProductDetail({ product, similar }: { product: ApiProduct; similar: ApiProduct[] }) {
   const local = toLocalProduct(product);
 
   const [selectedImg, setSelectedImg] = useState(0);
@@ -186,12 +172,7 @@ function ProductDetail({
     }
     // Pass the product's MongoDB _id plus the selected variants so the
     // server cart can persist them — cart lines are keyed by product+size.
-    void addItem(
-      product._id,
-      1,
-      selectedSize ?? undefined,
-      selectedColor ?? undefined,
-    );
+    void addItem(product._id, 1, selectedSize ?? undefined, selectedColor ?? undefined);
     toast.success(`${local.name} added to cart`);
   };
 
@@ -230,10 +211,7 @@ function ProductDetail({
           Shop
         </Link>
         <ChevronRight size={10} />
-        <span
-          className="text-foreground"
-          style={{ fontFamily: "'Montserrat', sans-serif" }}
-        >
+        <span className="text-foreground" style={{ fontFamily: "'Montserrat', sans-serif" }}>
           {product.title}
         </span>
       </div>
@@ -254,19 +232,12 @@ function ProductDetail({
                       : "border-transparent opacity-60 hover:opacity-100"
                   }`}
                 >
-                  <img
-                    src={img}
-                    alt=""
-                    className="w-full h-full object-cover"
-                  />
+                  <img src={img} alt="" className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>
             {/* Main image */}
-            <div
-              className="flex-1 relative overflow-hidden"
-              style={{ aspectRatio: "3/4" }}
-            >
+            <div className="flex-1 relative overflow-hidden" style={{ aspectRatio: "3/4" }}>
               <AnimatePresence mode="wait">
                 <motion.img
                   key={selectedImg}
@@ -337,14 +308,14 @@ function ProductDetail({
                 className="text-2xl text-primary font-semibold tracking-wide"
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
               >
-                {formatAmount(product.price * 100)}
+                {formatAmount(product.price * 100, product.currency)}
               </p>
               {product.compareAtPrice && (
                 <p
                   className="text-muted-foreground line-through text-lg"
                   style={{ fontFamily: "'Montserrat', sans-serif" }}
                 >
-                  {formatAmount(product.compareAtPrice * 100)}
+                  {formatAmount(product.compareAtPrice * 100, product.currency)}
                 </p>
               )}
               {/* Secondary NGN price when showing a non-NGN currency */}
@@ -367,10 +338,7 @@ function ProductDetail({
                     className="text-[10px] tracking-[0.25em] uppercase text-muted-foreground"
                     style={{ fontFamily: "'Montserrat', sans-serif" }}
                   >
-                    Size:{" "}
-                    <span className="text-foreground">
-                      {selectedSize ?? "Select"}
-                    </span>
+                    Size: <span className="text-foreground">{selectedSize ?? "Select"}</span>
                   </p>
                   <button
                     onClick={() => setSizeGuideOpen(true)}
@@ -484,9 +452,7 @@ function ProductDetail({
                                   fontFamily: "'Cormorant Garamond', serif",
                                 }}
                               >
-                                <span className="text-primary mt-1 text-xs">
-                                  —
-                                </span>
+                                <span className="text-primary mt-1 text-xs">—</span>
                                 {s.label}: {s.value}
                               </li>
                             ))}
@@ -513,11 +479,7 @@ function ProductDetail({
               ].map((section) => (
                 <div key={section.id} className="border-b border-border">
                   <button
-                    onClick={() =>
-                      setOpenSection(
-                        openSection === section.id ? null : section.id,
-                      )
-                    }
+                    onClick={() => setOpenSection(openSection === section.id ? null : section.id)}
                     className="w-full flex items-center justify-between py-4 cursor-pointer"
                   >
                     <span
@@ -530,10 +492,7 @@ function ProductDetail({
                       animate={{ rotate: openSection === section.id ? 180 : 0 }}
                       transition={{ duration: 0.2 }}
                     >
-                      <ChevronDown
-                        size={14}
-                        className="text-muted-foreground"
-                      />
+                      <ChevronDown size={14} className="text-muted-foreground" />
                     </motion.div>
                   </button>
                   <AnimatePresence>
@@ -562,9 +521,7 @@ function ProductDetail({
               key={i}
               onClick={() => setSelectedImg(i)}
               className={`w-16 h-20 shrink-0 overflow-hidden border-2 transition-all cursor-pointer ${
-                selectedImg === i
-                  ? "border-primary"
-                  : "border-transparent opacity-60"
+                selectedImg === i ? "border-primary" : "border-transparent opacity-60"
               }`}
             >
               <img src={img} alt="" className="w-full h-full object-cover" />
@@ -588,11 +545,7 @@ function ProductDetail({
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
               {related.map((p, i) => (
-                <ProductCard
-                  key={p._id}
-                  product={toLocalProduct(p)}
-                  index={i}
-                />
+                <ProductCard key={p._id} product={toLocalProduct(p)} index={i} />
               ))}
             </div>
           </div>

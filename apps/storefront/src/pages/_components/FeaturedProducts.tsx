@@ -11,8 +11,9 @@ function apiToProduct(p: ApiProduct): Product {
     id: p.slug || p._id,
     _id: p._id, // ObjectId needed for checkout inline-items
     name: p.title,
-    // normaliseProduct already gives full NGN naira — no division needed
+    // normaliseProduct already gives full major units — no division needed
     price: p.price,
+    currency: p.currency,
     originalPrice: p.compareAtPrice ?? undefined,
     category: (p.categorySlug as Product["category"]) ?? "women",
     tags: p.tags ?? [],
@@ -85,10 +86,7 @@ export default function FeaturedProducts() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="space-y-3">
-                <div
-                  className="bg-muted animate-pulse w-full"
-                  style={{ aspectRatio: "3/4" }}
-                />
+                <div className="bg-muted animate-pulse w-full" style={{ aspectRatio: "3/4" }} />
                 <div className="h-4 bg-muted animate-pulse rounded w-3/4" />
                 <div className="h-3 bg-muted animate-pulse rounded w-1/3" />
               </div>
