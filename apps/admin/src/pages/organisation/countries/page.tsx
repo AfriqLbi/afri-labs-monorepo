@@ -431,6 +431,7 @@ export default function AdminOrganisationCountriesPage() {
                             {hint}
                           </p>
                         </div>
+                        {/* Toggle: thumb LEFT = off, thumb RIGHT = on */}
                         <button
                           type="button"
                           onClick={() => setForm((p) => ({ ...p, [key]: !p[key] }))}
@@ -438,11 +439,12 @@ export default function AdminOrganisationCountriesPage() {
                             form[key] ? "bg-primary" : "bg-muted border border-border"
                           }`}
                           aria-label={label}
-                          aria-pressed={form[key]}
+                          aria-checked={form[key]}
+                          role="switch"
                         >
                           <span
-                            className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                              form[key] ? "translate-x-5" : "translate-x-0.5"
+                            className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
+                              form[key] ? "translate-x-[22px]" : "translate-x-0.5"
                             }`}
                           />
                         </button>
@@ -524,7 +526,7 @@ export default function AdminOrganisationCountriesPage() {
                       </label>
                       <div className="flex flex-wrap gap-x-5 gap-y-2.5">
                         {KNOWN_FEATURE_FLAGS.map((key) => (
-                          <label key={key} className="flex items-center gap-2 cursor-pointer">
+                          <label key={key} className="flex items-center gap-2 cursor-pointer group">
                             <input
                               type="checkbox"
                               checked={form.featureFlags[key]}
@@ -537,10 +539,10 @@ export default function AdminOrganisationCountriesPage() {
                                   },
                                 }))
                               }
-                              className="w-4 h-4 accent-primary"
+                              className="w-4 h-4 accent-primary shrink-0"
                             />
                             <span
-                              className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                              className="text-[10px] tracking-[0.1em] uppercase text-foreground"
                               style={FONT_SANS}
                             >
                               {FEATURE_FLAG_LABELS[key]}

@@ -774,6 +774,19 @@ export function useAdminMasterProductActions() {
   );
 }
 
+export function useAdminUpdateVariantStockSettings() {
+  return useMutation2(
+    ["v2-store-product-variants"],
+    ({
+      variantId,
+      dto,
+    }: {
+      variantId: string;
+      dto: { storeId: string; preorderEnabled?: boolean; preorderLeadDays?: number | null };
+    }) => adminCatalogue.updateVariantStockSettings(variantId, dto),
+  );
+}
+
 export function useAdminSegmentPreview() {
   return useMutation2(["v2-admin-campaigns"], (id: string) => segments.preview(id));
 }

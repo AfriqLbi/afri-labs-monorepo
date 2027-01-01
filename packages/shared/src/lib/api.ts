@@ -1183,7 +1183,12 @@ export type AdminCreateProductInput = {
   sku?: string;
   sizes?: string[];
   price?: number;
-  stock?: number;
+  sizeStocks?: Record<string, number>;
+  sizePrices?: Record<string, number>;
+  sizePreorders?: Record<string, boolean>;
+  sizeLeadDays?: Record<string, number | null>;
+  preorderEnabled?: boolean;
+  preorderLeadDays?: number;
 };
 
 export const adminCatalog = {
@@ -1278,7 +1283,14 @@ export const adminCatalog = {
     const sizes = (body["sizes"] as string[] | undefined) ?? [];
     const price = body["price"] as number | undefined;
     const priceMinor = price != null ? Math.round(price * 100) : undefined;
-    const stock = (body["stock"] as number | undefined) ?? 0;
+    const sizeStocks = (body["sizeStocks"] as Record<string, number> | undefined) ?? {};
+    const sizePricesMap = (body["sizePrices"] as Record<string, number> | undefined) ?? {};
+    const currency = (body["currency"] as string | undefined) ?? "NGN";
+    const sizePreorders = (body["sizePreorders"] as Record<string, boolean> | undefined) ?? {};
+    const sizeLeadDaysMap =
+      (body["sizeLeadDays"] as Record<string, number | null> | undefined) ?? {};
+    const preorderEnabled = body["preorderEnabled"] as boolean | undefined;
+    const preorderLeadDays = body["preorderLeadDays"] as number | undefined;
     const baseSku = (body["sku"] as string | undefined) ?? "";
     const masterSku =
       baseSku ||
@@ -1293,15 +1305,26 @@ export const adminCatalog = {
     for (let i = 0; i < variantDefs.length; i++) {
       const size = variantDefs[i];
       const sku = size ? `${masterSku}-${size.toUpperCase()}` : `${masterSku}-01`;
+      const stockKey = size ?? "default";
+      const initialStock = sizeStocks[stockKey] ?? sizeStocks["default"] ?? 0;
+      // Per-size preorder wins over global fallback
+      const variantPreorderEnabled = sizePreorders[stockKey] ?? preorderEnabled ?? false;
+      const variantLeadDays =
+        sizeLeadDaysMap[stockKey] ?? (preorderLeadDays !== undefined ? preorderLeadDays : null);
+      // Per-size price wins over global price; sizePricesMap values are already in minor units
+      const variantPriceMinor = sizePricesMap[stockKey] ?? priceMinor;
       const variant = await v2AdminCatalogue.createVariant({
         storeProductId,
         storeId,
         sku,
         attributes: size ? { size } : {},
         isActive: true,
-        ...(priceMinor != null ? { initialPrice: priceMinor, initialCurrency: "NGN" } : {}),
-        ...(stock > 0 ? { initialStock: stock } : {}),
-        ...(stock > 0 ? { countryId } : {}),
+        ...(variantPriceMinor != null
+          ? { initialPrice: variantPriceMinor, initialCurrency: currency }
+          : {}),
+        ...(initialStock > 0 ? { initialStock, countryId } : {}),
+        ...(variantPreorderEnabled ? { preorderEnabled: true } : {}),
+        ...(variantLeadDays != null ? { preorderLeadDays: variantLeadDays } : {}),
       });
       createdVariants.push(variant as Record<string, unknown>);
     }
@@ -1324,8 +1347,8 @@ export const adminCatalog = {
           position: Number(storeProduct["position"] ?? 0),
           fromPriceMinorUnits: priceMinor ?? null,
           currency: priceMinor != null ? "NGN" : null,
-          totalAvailableStock: stock,
-          inStock: stock > 0,
+          totalAvailableStock: Object.values(sizeStocks).reduce((s, v) => s + v, 0),
+          inStock: Object.values(sizeStocks).some((v) => v > 0),
         },
         [],
       )
@@ -1363,6 +1386,12 @@ export const adminCatalog = {
       reference: "admin-set-stock",
       referenceId: dto.productId,
     });
+  },
+  async updateVariantStockSettings(
+    variantId: string,
+    dto: { storeId: string; preorderEnabled?: boolean; preorderLeadDays?: number | null },
+  ) {
+    return v2AdminCatalogue.updateVariantStockSettings(variantId, dto);
   },
   async lowStock() {
     const storeId = storeIdOrThrow();
