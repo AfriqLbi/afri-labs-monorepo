@@ -313,7 +313,7 @@ export default function AdminStockCountsPage() {
   }
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-end justify-between gap-4 flex-wrap">
         <div>
           <p className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1" style={FONT_SANS}>

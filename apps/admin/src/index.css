@@ -2,18 +2,22 @@
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
 
+/* Tailwind v4's automatic source detection does not follow the workspace
+   symlink into node_modules/@labi/shared, so utilities that exist only in
+   the shared package's components (the table wrapper's overflow-x-auto /
+   overscroll-x-contain / whitespace-nowrap, button/dropdown/tabs styling)
+   were purged from the built CSS — tables could not scroll sideways and
+   shared UI lost its classes. Register the shared sources explicitly. */
+@source "../../../packages/shared/src";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans:
-    "Cormorant Garamond", ui-serif, Georgia, Cambria, "Times New Roman", Times,
-    serif;
+  --font-sans: "Cormorant Garamond", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono:
-    "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
-  --font-serif:
-    "Cormorant Garamond", ui-serif, Georgia, Cambria, "Times New Roman", Times,
-    serif;
+    "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Courier New", monospace;
+  --font-serif: "Cormorant Garamond", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

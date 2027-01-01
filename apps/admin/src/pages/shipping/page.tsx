@@ -594,7 +594,7 @@ function ZoneEditor({
           )}
 
           {(zone.rates ?? []).map((r, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
+            <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
               <EF label="Min (g, inclusive)">
                 <input
                   type="number"

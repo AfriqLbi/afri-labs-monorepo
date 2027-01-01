@@ -1,4 +1,4 @@
-﻿import {
+import {
   BarChart,
   Bar,
   XAxis,
@@ -84,7 +84,7 @@ export default function AdminAnalyticsPage() {
   const pieData = catMix ?? [];
 
   return (
-    <div className="p-8 space-y-10">
+    <div className="p-4 sm:p-6 space-y-10">
       {/* Page header */}
       <div>
         <p

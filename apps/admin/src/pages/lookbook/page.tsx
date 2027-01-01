@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Plus,
   Pencil,
@@ -436,7 +436,7 @@ export default function AdminLookbookPage() {
 
   return (
     <>
-      <div className="p-8 space-y-6">
+      <div className="p-4 sm:p-6 space-y-6">
         {/* Header */}
         <div className="flex items-end justify-between gap-4 flex-wrap">
           <div>

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Plus,
@@ -145,7 +145,7 @@ export default function AdminProductsPage() {
   return (
     <ApiErrorBoundary label="Admin Products">
       <>
-        <div className="flex flex-col gap-6 p-6">
+        <div className="flex flex-col gap-6 p-4 sm:p-6">
           {/* Page header */}
           <PageHeader
             title="Products"

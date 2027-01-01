@@ -89,7 +89,7 @@ export default function AdminAccountingPage() {
   const list = (periods ?? []) as PeriodDoc[];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
       <PageHeader title="Accounting" description="Financial periods and ledger management" />
 
       <div className="bg-card border border-border p-5 space-y-2">

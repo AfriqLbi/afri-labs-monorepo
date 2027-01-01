@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin — Point of Sale
  * Product search → cart → payment → POST /pos/orders
  */
@@ -32,9 +32,9 @@ import {
   TableHead,
   TableCell,
 } from "@labi/shared/components/ui/table.tsx";
+import { PageHeader } from "../_components/PageHeader.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
-const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
 
 type CartItem = {
   product: ApiProduct;
@@ -123,16 +123,9 @@ export default function AdminPosPage() {
   };
 
   return (
-    <div className="p-8 space-y-6">
+    <div className="p-4 sm:p-6 space-y-6">
       {/* Header */}
-      <div>
-        <p className="text-[10px] tracking-[0.3em] uppercase text-primary mb-1" style={FONT_SANS}>
-          Admin
-        </p>
-        <h1 className="text-3xl font-light text-foreground" style={FONT_SERIF}>
-          Point of Sale
-        </h1>
-      </div>
+      <PageHeader title="Point of Sale" description="Record in-store sales" />
 
       {/* Store selector */}
       <div className="flex gap-3 flex-wrap">

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Admin Overview — dashboard KPI cards + revenue/orders charts + recent orders.
  * Uses real API data via useAdminMetrics / useAdminRevenueSeries / useAdminOrders.
  */
@@ -15,7 +15,7 @@ import {
   Cell,
 } from "recharts";
 import { TrendingUp, ShoppingBag, Package, AlertTriangle } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import {
   useAdminMetrics,
   useAdminRevenueSeries,
@@ -24,13 +24,9 @@ import {
 } from "@labi/shared/hooks/use-api.ts";
 import { KpiGridSkeleton, Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 import { formatPrice } from "@labi/shared/lib/products.ts";
+import { useIsMobile } from "@labi/shared/hooks/use-mobile.ts";
 import { PageHeader } from "./_components/PageHeader.tsx";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@labi/shared/components/ui/card.tsx";
+import { Card, CardContent, CardHeader, CardTitle } from "@labi/shared/components/ui/card.tsx";
 import {
   Table,
   TableBody,
@@ -40,19 +36,11 @@ import {
   TableRow,
 } from "@labi/shared/components/ui/table.tsx";
 import { Badge } from "@labi/shared/components/ui/badge.tsx";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@labi/shared/components/ui/tabs.tsx";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@labi/shared/components/ui/tabs.tsx";
 import { Button } from "@labi/shared/components/ui/button.tsx";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@labi/shared/components/ui/popover.tsx";
+import { Popover, PopoverContent, PopoverTrigger } from "@labi/shared/components/ui/popover.tsx";
 import { Calendar } from "@labi/shared/components/ui/calendar.tsx";
+import type { ApiOrder } from "@labi/shared/lib/api.ts";
 import type { DateRange } from "react-day-picker";
 
 function fmtDate(iso: string) {
@@ -83,6 +71,9 @@ function DateRangeSelector() {
     to: new Date(),
   });
 
+  // Two calendars side by side overflow a phone viewport — render one there.
+  const isMobile = useIsMobile();
+
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -99,7 +90,7 @@ function DateRangeSelector() {
           mode="range"
           selected={dateRange}
           onSelect={(range) => range && setDateRange(range)}
-          numberOfMonths={2}
+          numberOfMonths={isMobile ? 1 : 2}
         />
       </PopoverContent>
     </Popover>
@@ -171,17 +162,25 @@ export default function AdminOverviewPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <PageHeader
-        title="Overview"
-        description="Admin dashboard"
-        action={<DateRangeSelector />}
-      />
+    <div className="flex flex-col gap-6 p-4 sm:p-6">
+      <PageHeader title="Overview" description="Admin dashboard" action={<DateRangeSelector />} />
 
       <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="quick-actions">Quick Actions</TabsTrigger>
+        <TabsList className="w-full sm:w-auto">
+          <TabsTrigger
+            value="overview"
+            className="flex-1 sm:flex-none text-xs tracking-[0.15em] uppercase hover:text-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"
+            style={{ fontFamily: "'Montserrat', sans-serif" }}
+          >
+            Overview
+          </TabsTrigger>
+          <TabsTrigger
+            value="quick-actions"
+            className="flex-1 sm:flex-none text-xs tracking-[0.15em] uppercase hover:text-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-primary data-[state=active]:shadow-none"
+            style={{ fontFamily: "'Montserrat', sans-serif" }}
+          >
+            Quick Actions
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-6 space-y-6">
@@ -212,10 +211,7 @@ export default function AdminOverviewPage() {
                     >
                       {k.value}
                     </p>
-                    <Badge
-                      variant="outline"
-                      className={`mt-1 text-[9px] ${k.trendColor}`}
-                    >
+                    <Badge variant="outline" className={`mt-1 text-[9px] ${k.trendColor}`}>
                       {k.trend}
                     </Badge>
                   </CardContent>
@@ -282,19 +278,11 @@ export default function AdminOverviewPage() {
                           fontFamily: "Montserrat, sans-serif",
                           fontSize: 11,
                         }}
-                        formatter={(v) => [
-                          formatPrice(typeof v === "number" ? v : 0),
-                          "Revenue",
-                        ]}
+                        formatter={(v) => [formatPrice(typeof v === "number" ? v : 0), "Revenue"]}
                       />
                       <Bar dataKey="revenue" radius={0}>
                         {chartData.map((_: unknown, i: number) => (
-                          <Cell
-                            key={i}
-                            fill={
-                              i === chartData.length - 1 ? "#FED700" : "#52480D"
-                            }
-                          />
+                          <Cell key={i} fill={i === chartData.length - 1 ? "#FED700" : "#52480D"} />
                         ))}
                       </Bar>
                     </BarChart>
@@ -375,13 +363,13 @@ export default function AdminOverviewPage() {
               >
                 Recent Orders
               </CardTitle>
-              <a
-                href="/orders"
+              <Link
+                to="/orders"
                 className="text-[10px] tracking-[0.15em] uppercase text-muted-foreground hover:text-primary transition-colors"
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
               >
                 View All →
-              </a>
+              </Link>
             </CardHeader>
             <CardContent className="p-0">
               <Table>
@@ -395,25 +383,25 @@ export default function AdminOverviewPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {recentOrders.map((o: any) => (
-                    <TableRow key={o._id ?? o.id}>
+                  {recentOrders.map((o: ApiOrder) => (
+                    <TableRow key={o._id}>
                       <TableCell
                         className="font-medium text-sm"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
-                        {o.orderNumber ?? o.id}
+                        {o.orderNumber}
                       </TableCell>
                       <TableCell
                         className="text-xs text-muted-foreground"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
-                        {o.customerName ?? o.customer}
+                        {o.customerName ?? o.customerEmail}
                       </TableCell>
                       <TableCell
                         className="text-xs text-muted-foreground"
                         style={{ fontFamily: "'Montserrat', sans-serif" }}
                       >
-                        {fmtDate(o.createdAt ?? o.placedAt)}
+                        {fmtDate(o.createdAt)}
                       </TableCell>
                       <TableCell>
                         <Badge
@@ -449,7 +437,7 @@ export default function AdminOverviewPage() {
               <Button
                 key={action.label}
                 variant="outline"
-                className="h-20 text-sm"
+                className="h-20 text-xs tracking-[0.15em] uppercase hover:border-primary/60 hover:text-primary active:bg-primary/10 active:scale-[0.98] transition-all"
                 style={{ fontFamily: "'Montserrat', sans-serif" }}
                 onClick={() => navigate(action.href)}
               >
