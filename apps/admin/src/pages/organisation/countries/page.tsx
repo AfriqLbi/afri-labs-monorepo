@@ -444,7 +444,7 @@ export default function AdminOrganisationCountriesPage() {
                         >
                           <span
                             className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
-                              form[key] ? "translate-x-0.5" : "translate-x-5.5"
+                              form[key] ? "translate-x-[22px]" : "translate-x-0.5"
                             }`}
                           />
                         </button>
