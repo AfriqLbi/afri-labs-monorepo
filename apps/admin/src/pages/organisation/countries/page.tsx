@@ -3,7 +3,7 @@
  * List, create, and edit countries via GET/POST/PATCH /admin/countries.
  */
 import { useState } from "react";
-import { Plus, Pencil, Globe, ChevronDown, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, Globe, ChevronDown, AlertTriangle, Check } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -444,7 +444,7 @@ export default function AdminOrganisationCountriesPage() {
                         >
                           <span
                             className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
-                              form[key] ? "translate-x-[22px]" : "translate-x-0.5"
+                              form[key] ? "translate-x-0.5" : "translate-x-5.5"
                             }`}
                           />
                         </button>
@@ -526,28 +526,43 @@ export default function AdminOrganisationCountriesPage() {
                       </label>
                       <div className="flex flex-wrap gap-x-5 gap-y-2.5">
                         {KNOWN_FEATURE_FLAGS.map((key) => (
-                          <label key={key} className="flex items-center gap-2 cursor-pointer group">
-                            <input
-                              type="checkbox"
-                              checked={form.featureFlags[key]}
-                              onChange={(e) =>
-                                setForm((p) => ({
-                                  ...p,
-                                  featureFlags: {
-                                    ...p.featureFlags,
-                                    [key]: e.target.checked,
-                                  },
-                                }))
-                              }
-                              className="w-4 h-4 accent-primary shrink-0"
-                            />
+                          <div
+                            key={key}
+                            className="flex items-center gap-2 cursor-pointer"
+                            onClick={() =>
+                              setForm((p) => ({
+                                ...p,
+                                featureFlags: {
+                                  ...p.featureFlags,
+                                  [key]: !p.featureFlags[key],
+                                },
+                              }))
+                            }
+                          >
+                            <div
+                              role="checkbox"
+                              aria-checked={form.featureFlags[key]}
+                              className={`w-4 h-4 shrink-0 border flex items-center justify-center transition-colors ${
+                                form.featureFlags[key]
+                                  ? "bg-primary border-primary"
+                                  : "bg-transparent border-muted-foreground"
+                              }`}
+                            >
+                              {form.featureFlags[key] && (
+                                <Check
+                                  size={10}
+                                  className="text-primary-foreground"
+                                  strokeWidth={3}
+                                />
+                              )}
+                            </div>
                             <span
-                              className="text-[10px] tracking-[0.1em] uppercase text-foreground"
+                              className="text-[10px] tracking-[0.1em] uppercase text-foreground select-none"
                               style={FONT_SANS}
                             >
                               {FEATURE_FLAG_LABELS[key]}
                             </span>
-                          </label>
+                          </div>
                         ))}
                       </div>
                     </div>
