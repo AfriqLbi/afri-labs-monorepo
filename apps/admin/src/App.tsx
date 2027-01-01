@@ -15,13 +15,16 @@ const AdminOrdersPage = lazy(() => import("./pages/orders/page.tsx"));
 const AdminOrderDetailPage = lazy(() => import("./pages/orders/[id]/page.tsx"));
 const AdminCustomOrdersPage = lazy(() => import("./pages/custom-orders/page.tsx"));
 const AdminProductsPage = lazy(() => import("./pages/products/page.tsx"));
+const AdminMasterProductsPage = lazy(() => import("./pages/master-products/page.tsx"));
 const AdminAnalyticsPage = lazy(() => import("./pages/analytics/page.tsx"));
 const AdminProductionPage = lazy(() => import("./pages/production/page.tsx"));
 const AdminCurrencyPage = lazy(() => import("./pages/currency/page.tsx"));
 const AdminCategoriesPage = lazy(() => import("./pages/categories/page.tsx"));
 const AdminLookbookPage = lazy(() => import("./pages/lookbook/page.tsx"));
 const AdminShippingPage = lazy(() => import("./pages/shipping/page.tsx"));
-const AdminOrganisationCountriesPage = lazy(() => import("./pages/organisation/countries/page.tsx"));
+const AdminOrganisationCountriesPage = lazy(
+  () => import("./pages/organisation/countries/page.tsx"),
+);
 const AdminOrganisationStoresPage = lazy(() => import("./pages/organisation/stores/page.tsx"));
 const AdminPosPage = lazy(() => import("./pages/pos/page.tsx"));
 const AdminReturnsPage = lazy(() => import("./pages/returns/page.tsx"));
@@ -75,6 +78,7 @@ export default function AdminApp() {
 
                 {/* ── Catalogue & Inventory ── */}
                 <Route path="products" element={<AdminProductsPage />} />
+                <Route path="master-products" element={<AdminMasterProductsPage />} />
                 <Route path="categories" element={<AdminCategoriesPage />} />
                 <Route path="transfers" element={<AdminTransfersPage />} />
                 <Route path="stock-counts" element={<AdminStockCountsPage />} />

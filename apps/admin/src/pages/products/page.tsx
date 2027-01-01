@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Plus,
   Pencil,
@@ -54,6 +55,17 @@ export default function AdminProductsPage() {
   const [editingStock, setEditingStock] = useState<Record<string, string>>({});
   const [modalOpen, setModalOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<ApiProduct | undefined>(undefined);
+  // Master-product filter — linked from the Master Products screen via
+  // /products?master=<masterProductId>&masterName=<label>.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const masterFilterId = searchParams.get("master") ?? "";
+  const masterFilterName = searchParams.get("masterName") ?? "";
+  const clearMasterFilter = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("master");
+    next.delete("masterName");
+    setSearchParams(next, { replace: true });
+  };
 
   // Debounce search input → search query (300ms)
   useEffect(() => {
@@ -67,6 +79,7 @@ export default function AdminProductsPage() {
   const { data, isLoading, isError } = useAdminProducts({
     q: searchQuery || undefined,
     status,
+    masterProductId: masterFilterId || undefined,
     page,
     limit: 24,
   });
@@ -178,6 +191,21 @@ export default function AdminProductsPage() {
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
                   />
                 </div>
+                {/* Active master filter */}
+                {masterFilterId && (
+                  <button
+                    onClick={clearMasterFilter}
+                    title="Clear master product filter"
+                    className="flex items-center gap-1.5 bg-primary/10 text-primary px-3 py-2.5 text-[10px] tracking-[0.1em] uppercase cursor-pointer"
+                    style={{ fontFamily: "'Montserrat', sans-serif" }}
+                  >
+                    <Package size={12} />
+                    <span className="max-w-[10rem] truncate">
+                      {masterFilterName || "Master filter"}
+                    </span>
+                    <X size={12} />
+                  </button>
+                )}
                 {/* Search */}
                 <div className="relative">
                   <Search

@@ -4,15 +4,26 @@
  *   Step 2: Store Product (per-store overrides: name, description, images)
  *   Step 3: Variants (per-size rows: SKU + price + initial stock)
  *
- * In edit mode only the store-product fields and variant prices are editable.
+ * Step 1 is mode-based when creating: "Use existing master" attaches a master
+ * from the Master Products list (steps 2-3 then build the store listing and
+ * variants against it), while "Create new master" keeps the original flow.
+ *
+ * EDIT MODE: the form is prefilled from the store product and only store-level
+ * fields and variant pricing are editable — master switching is deliberately
+ * not offered here; masters are managed on the Master Products screen.
  */
 import { useEffect, useRef, useState } from "react";
 import { X, Plus, Trash2, Upload, ImageIcon, Check } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
-import { useAdminCreateProduct, useAdminUpdateProduct } from "@labi/shared/hooks/use-api.ts";
+import {
+  useAdminCreateProduct,
+  useAdminUpdateProduct,
+  useAdminMasterProducts,
+} from "@labi/shared/hooks/use-api.ts";
 import { adminMedia } from "@labi/shared/lib/api.ts";
 import type { ApiProduct } from "@labi/shared/lib/api.ts";
+import type { MasterProductView } from "@labi/shared/lib/api-v2.ts";
 import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
@@ -69,17 +80,52 @@ function productToForm(p: ApiProduct) {
 export default function ProductFormModal({ open, onClose, product }: Props) {
   const isEdit = !!product;
   const [form, setForm] = useState(emptyForm);
+  // Step 1 mode — attach an existing master or create a new one.
+  const [masterMode, setMasterMode] = useState<"existing" | "new">("existing");
+  const [selectedMasterId, setSelectedMasterId] = useState("");
+  const [masterSearchInput, setMasterSearchInput] = useState("");
+  const [masterSearch, setMasterSearch] = useState("");
   const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const modeDefaulted = useRef(false);
 
   const createMut = useAdminCreateProduct();
   const updateMut = useAdminUpdateProduct();
+  const mastersQuery = useAdminMasterProducts({
+    q: masterSearch || undefined,
+    limit: 100,
+  });
+  const masters = mastersQuery.data?.items ?? [];
+  const selectedMaster: MasterProductView | null =
+    masters.find((m) => m.id === selectedMasterId) ?? null;
   const isSaving = createMut.isPending || updateMut.isPending;
 
   useEffect(() => {
-    if (open) setForm(product ? productToForm(product) : emptyForm());
+    if (open) {
+      setForm(product ? productToForm(product) : emptyForm());
+      setSelectedMasterId("");
+      setMasterSearchInput("");
+      setMasterSearch("");
+      modeDefaulted.current = Boolean(product);
+    }
   }, [open, product]);
+
+  // Debounce the master picker search box (300ms) — same cadence as the page
+  // search inputs.
+  useEffect(() => {
+    const t = setTimeout(() => setMasterSearch(masterSearchInput.trim()), 300);
+    return () => clearTimeout(t);
+  }, [masterSearchInput]);
+
+  // Default the mode once per open: existing master when the company already
+  // has masters, new master when the list is empty. Never overrides a choice
+  // the user already made.
+  useEffect(() => {
+    if (!open || isEdit || modeDefaulted.current || mastersQuery.isLoading) return;
+    setMasterMode(masters.length ? "existing" : "new");
+    modeDefaulted.current = true;
+  }, [open, isEdit, mastersQuery.isLoading, masters.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -143,8 +189,12 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isEdit && !form.masterName.trim()) {
+    if (!isEdit && masterMode === "new" && !form.masterName.trim()) {
       toast.error("Master product name is required");
+      return;
+    }
+    if (!isEdit && masterMode === "existing" && !selectedMasterId) {
+      toast.error("Select a master product to attach");
       return;
     }
     if (!form.name.trim()) {
@@ -171,7 +221,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
       stock: parseInt(form.stock) || 0,
     };
 
-    if (!isEdit) {
+    if (!isEdit && masterMode === "new") {
       dto.masterName = form.masterName.trim();
       dto.categories = form.categories.length ? form.categories : undefined;
       dto.gender = form.gender || undefined;
@@ -180,6 +230,18 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
       else if (form.categories.length === 0) dto.category = undefined;
       else dto.category = form.categories[0]; // primary category for legacy callers
       dto.stockMode = form.stockMode;
+      if (form.sizes.trim()) {
+        dto.sizes = form.sizes
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      if (form.sku.trim()) dto.sku = form.sku.trim().toUpperCase();
+    }
+    if (!isEdit && masterMode === "existing") {
+      // Attach the selected master — master creation is skipped entirely and
+      // steps 2-3 (store listing, variants, pricing) run against it.
+      dto.masterProductId = selectedMasterId;
       if (form.sizes.trim()) {
         dto.sizes = form.sizes
           .split(",")
@@ -252,115 +314,222 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
             >
               {/* ── Step 1: Master Product Template ── */}
               {!isEdit && (
-                <Section
-                  title="Master Product Template"
-                  hint="Shared across all stores and countries — the canonical design"
-                >
-                  <Field label="Master Product Name *">
-                    <input
-                      value={form.masterName}
-                      onChange={(e) => set("masterName", e.target.value)}
-                      placeholder="Adunola Wrap Dress"
-                      required
-                      className="checkout-input"
-                    />
-                  </Field>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Field
-                      label="Categories"
-                      hint="Type a category, press Enter/comma to add it"
+                <div className="space-y-4">
+                  {/* Mode switch — attach an existing master or create a new one */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMasterMode("existing")}
+                      className={`px-3 py-2.5 text-[10px] tracking-[0.15em] uppercase border transition-colors cursor-pointer ${masterMode === "existing" ? "bg-primary text-primary-foreground border-primary font-semibold" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}
+                      style={FONT_SANS}
                     >
-                      {/* Tag input — holds only the current in-progress word */}
-                      <input
-                        value={form._categoryInput ?? ""}
-                        onChange={(e) => set("_categoryInput", e.target.value)}
-                        onKeyDown={(e) => {
-                          const raw = (form._categoryInput ?? "").trim();
-                          if ((e.key === "Enter" || e.key === ",") && raw) {
-                            e.preventDefault();
-                            if (!form.categories.includes(raw)) {
-                              set("categories", [...form.categories, raw]);
-                            }
-                            set("_categoryInput", "");
-                          } else if (
-                            e.key === "Backspace" &&
-                            !form._categoryInput &&
-                            form.categories.length > 0
-                          ) {
-                            set("categories", form.categories.slice(0, -1));
-                          }
-                        }}
-                        onBlur={() => {
-                          const raw = (form._categoryInput ?? "").trim();
-                          if (raw && !form.categories.includes(raw)) {
-                            set("categories", [...form.categories, raw]);
-                            set("_categoryInput", "");
-                          }
-                        }}
-                        placeholder={
-                          form.categories.length === 0 ? "dresses, women, occasion" : "Add another…"
-                        }
-                        className="checkout-input"
-                      />
-
-                      {/* Chips */}
-                      {form.categories.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mb-2">
-                          {form.categories.map((cat, i) => (
-                            <span
-                              key={i}
-                              className="inline-flex items-center gap-1 bg-primary/10 text-primary text-[10px] tracking-[0.1em] uppercase px-2 py-0.5"
-                              style={FONT_SANS}
+                      Use existing master
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMasterMode("new")}
+                      className={`px-3 py-2.5 text-[10px] tracking-[0.15em] uppercase border transition-colors cursor-pointer ${masterMode === "new" ? "bg-primary text-primary-foreground border-primary font-semibold" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}
+                      style={FONT_SANS}
+                    >
+                      Create new master
+                    </button>
+                  </div>
+                  {masterMode === "existing" && (
+                    <Section
+                      title="Master Product Template"
+                      hint="Attach a master shared across all stores and countries"
+                    >
+                      <Field label="Search masters">
+                        <input
+                          value={masterSearchInput}
+                          onChange={(e) => setMasterSearchInput(e.target.value)}
+                          placeholder="Search master products…"
+                          className="checkout-input"
+                        />
+                      </Field>
+                      {mastersQuery.isLoading ? (
+                        <div className="space-y-2">
+                          <Skeleton className="h-10 w-full" />
+                          <Skeleton className="h-10 w-full" />
+                        </div>
+                      ) : mastersQuery.isError ? (
+                        <p className="text-[10px] text-destructive" style={FONT_SANS}>
+                          Could not load master products — is the backend running?
+                        </p>
+                      ) : (
+                        <Field label="Master product *">
+                          <select
+                            value={selectedMasterId}
+                            onChange={(e) => setSelectedMasterId(e.target.value)}
+                            className="checkout-input"
+                          >
+                            <option value="">Select a master product…</option>
+                            {masters.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name}
+                                {(m.categories ?? []).length ? ` — ${m.categories.join(", ")}` : ""}
+                                {` · ${m.storeProductCount} listing${m.storeProductCount === 1 ? "" : "s"}`}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      )}
+                      {selectedMaster && (
+                        <div className="border border-border bg-muted/20 p-4 space-y-2">
+                          <p
+                            className="text-[10px] tracking-[0.2em] uppercase text-muted-foreground"
+                            style={FONT_SANS}
+                          >
+                            Selected master (read-only — edit it on the Master Products screen)
+                          </p>
+                          <p className="text-sm font-light text-foreground" style={FONT_SERIF}>
+                            {selectedMaster.name}
+                          </p>
+                          {selectedMaster.description && (
+                            <p
+                              className="text-xs text-muted-foreground line-clamp-2"
+                              style={FONT_SERIF}
                             >
-                              {cat}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  set(
-                                    "categories",
-                                    form.categories.filter((_, idx) => idx !== i),
-                                  )
-                                }
-                                className="hover:text-destructive cursor-pointer leading-none"
+                              {selectedMaster.description}
+                            </p>
+                          )}
+                          <div className="flex flex-wrap gap-1.5">
+                            {(selectedMaster.categories ?? []).map((cat, i) => (
+                              <span
+                                key={i}
+                                className="bg-primary/10 text-primary text-[9px] tracking-[0.1em] uppercase px-2 py-0.5"
+                                style={FONT_SANS}
                               >
-                                ×
-                              </button>
-                            </span>
-                          ))}
+                                {cat}
+                              </span>
+                            ))}
+                          </div>
+                          <p
+                            className="text-[10px] text-muted-foreground uppercase tracking-wide"
+                            style={FONT_SANS}
+                          >
+                            {selectedMaster.gender ? `Gender: ${selectedMaster.gender} · ` : ""}
+                            Stock mode:{" "}
+                            {(selectedMaster.stockMode ?? "ready_stock").replace(/_/g, " ")}
+                          </p>
                         </div>
                       )}
-                    </Field>
-                    <Field label="Gender">
-                      <select
-                        value={form.gender}
-                        onChange={(e) => set("gender", e.target.value)}
-                        className="checkout-input"
-                      >
-                        <option value="">Not specified</option>
-                        <option value="men">Men</option>
-                        <option value="women">Women</option>
-                        <option value="unisex">Unisex</option>
-                      </select>
-                    </Field>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div />
-                    <Field label="Stock Mode">
-                      <select
-                        value={form.stockMode}
-                        onChange={(e) => set("stockMode", e.target.value)}
-                        className="checkout-input"
-                      >
-                        {STOCK_MODES.map((m) => (
-                          <option key={m.value} value={m.value}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                </Section>
+                    </Section>
+                  )}
+                  {masterMode === "new" && (
+                    <Section
+                      title="Master Product Template"
+                      hint="Shared across all stores and countries — the canonical design"
+                    >
+                      <Field label="Master Product Name *">
+                        <input
+                          value={form.masterName}
+                          onChange={(e) => set("masterName", e.target.value)}
+                          placeholder="Adunola Wrap Dress"
+                          required
+                          className="checkout-input"
+                        />
+                      </Field>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Field
+                          label="Categories"
+                          hint="Type a category, press Enter/comma to add it"
+                        >
+                          {/* Tag input — holds only the current in-progress word */}
+                          <input
+                            value={form._categoryInput ?? ""}
+                            onChange={(e) => set("_categoryInput", e.target.value)}
+                            onKeyDown={(e) => {
+                              const raw = (form._categoryInput ?? "").trim();
+                              if ((e.key === "Enter" || e.key === ",") && raw) {
+                                e.preventDefault();
+                                if (!form.categories.includes(raw)) {
+                                  set("categories", [...form.categories, raw]);
+                                }
+                                set("_categoryInput", "");
+                              } else if (
+                                e.key === "Backspace" &&
+                                !form._categoryInput &&
+                                form.categories.length > 0
+                              ) {
+                                set("categories", form.categories.slice(0, -1));
+                              }
+                            }}
+                            onBlur={() => {
+                              const raw = (form._categoryInput ?? "").trim();
+                              if (raw && !form.categories.includes(raw)) {
+                                set("categories", [...form.categories, raw]);
+                                set("_categoryInput", "");
+                              }
+                            }}
+                            placeholder={
+                              form.categories.length === 0
+                                ? "dresses, women, occasion"
+                                : "Add another…"
+                            }
+                            className="checkout-input"
+                          />
+
+                          {/* Chips */}
+                          {form.categories.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mb-2">
+                              {form.categories.map((cat, i) => (
+                                <span
+                                  key={i}
+                                  className="inline-flex items-center gap-1 bg-primary/10 text-primary text-[10px] tracking-[0.1em] uppercase px-2 py-0.5"
+                                  style={FONT_SANS}
+                                >
+                                  {cat}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      set(
+                                        "categories",
+                                        form.categories.filter((_, idx) => idx !== i),
+                                      )
+                                    }
+                                    className="hover:text-destructive cursor-pointer leading-none"
+                                  >
+                                    ×
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </Field>
+                        <Field label="Gender">
+                          <select
+                            value={form.gender}
+                            onChange={(e) => set("gender", e.target.value)}
+                            className="checkout-input"
+                          >
+                            <option value="">Not specified</option>
+                            <option value="men">Men</option>
+                            <option value="women">Women</option>
+                            <option value="unisex">Unisex</option>
+                          </select>
+                        </Field>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div />
+                        <Field label="Stock Mode">
+                          <select
+                            value={form.stockMode}
+                            onChange={(e) => set("stockMode", e.target.value)}
+                            className="checkout-input"
+                          >
+                            {STOCK_MODES.map((m) => (
+                              <option key={m.value} value={m.value}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                      </div>
+                    </Section>
+                  )}
+                </div>
               )}
 
               {/* ── Step 2: Store Product Overrides ── */}

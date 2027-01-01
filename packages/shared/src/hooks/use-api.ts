@@ -508,14 +508,30 @@ export function useAdminSetStock() {
   });
 }
 
+export function useAdminMasterProducts(
+  params?: Parameters<typeof adminCatalog.listMasterProducts>[0],
+) {
+  return useQuery({
+    queryKey: ["v2-admin-master-products", params],
+    queryFn: () => adminCatalog.listMasterProducts(params),
+    staleTime: 30_000,
+    meta: { persist: false },
+  });
+}
+
 export function useAdminCreateProduct() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: unknown) => adminCatalog.createProduct(dto),
+    mutationFn: (dto: Parameters<typeof adminCatalog.createProduct>[0]) =>
+      adminCatalog.createProduct(dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-products"] });
       qc.invalidateQueries({ queryKey: ["admin-low-stock"] });
+      qc.invalidateQueries({ queryKey: ["admin-metrics"] });
       qc.invalidateQueries({ queryKey: ["scope-selector"] });
+      // Masters gain store listings whenever a product is created or a
+      // listing is attached to an existing master — refresh the picker.
+      qc.invalidateQueries({ queryKey: ["v2-admin-master-products"] });
     },
   });
 }

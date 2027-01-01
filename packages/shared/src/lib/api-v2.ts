@@ -296,6 +296,24 @@ export type ProductListItem = {
   updatedAt?: string;
 };
 
+/**
+ * Master product row as returned by GET /master-products (admin listing).
+ * Each row carries the master template plus per-store usage derived from the
+ * storeproducts collection (storeProductCount + storeIds).
+ */
+export type MasterProductView = {
+  id: string;
+  name: string;
+  description: string | null;
+  category?: string | null;
+  categories: string[];
+  gender: string | null;
+  stockMode?: string | null;
+  tags: string[];
+  storeProductCount: number;
+  storeIds: string[];
+};
+
 export type CartItem = {
   variantId: string;
   storeProductId: string;
@@ -753,6 +771,7 @@ export const catalogue = {
       q?: string;
       category?: string;
       gender?: string;
+      masterProductId?: string;
       isActive?: boolean;
       limit?: number;
       skip?: number;
@@ -774,7 +793,7 @@ export const catalogue = {
    */
   async listAllProducts(
     storeId: string,
-    params?: { q?: string; category?: string },
+    params?: { q?: string; category?: string; masterProductId?: string },
   ): Promise<ProductListItem[]> {
     const out: ProductListItem[] = [];
     for (let page = 0; page < 10; page++) {
@@ -830,6 +849,30 @@ export const adminCatalogue = {
   }) {
     return request<OrgDoc>("POST", "/master-products", dto, {
       context: "admin",
+    });
+  },
+  /**
+   * Paginated master product listing for the admin master-product picker.
+   * The backend answers with an { items, total, limit, skip } envelope; the
+   * envelope is unwrapped defensively (array payloads collapse too) like the
+   * other list methods in this client.
+   */
+  listMasterProducts(params?: {
+    q?: string;
+    category?: string;
+    gender?: string;
+    limit?: number;
+    skip?: number;
+  }): Promise<{ items: MasterProductView[]; total: number }> {
+    return request<unknown>("GET", `/master-products${qs(params)}`, undefined, {
+      context: "admin",
+    }).then((x) => {
+      const rec = (x ?? {}) as Record<string, unknown>;
+      const items = Array.isArray(rec["items"])
+        ? (rec["items"] as MasterProductView[])
+        : asArray<MasterProductView>(x);
+      const total = typeof rec["total"] === "number" ? rec["total"] : items.length;
+      return { items, total };
     });
   },
   getMasterProduct(id: string) {

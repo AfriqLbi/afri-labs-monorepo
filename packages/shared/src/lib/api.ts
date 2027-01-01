@@ -30,6 +30,7 @@ import {
   getCompanyId as v2GetCompanyId,
   inventory as v2Inventory,
   lookbooks as v2Lookbooks,
+  type MasterProductView as V2MasterProductView,
   media as v2Media,
   orders as v2Orders,
   organisation as v2Organisation,
@@ -1162,13 +1163,42 @@ export const adminMedia = {
 
 // â”€â”€ Admin: Catalog â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+export type AdminCreateProductInput = {
+  /** Set to attach an existing master product instead of creating a new one. */
+  masterProductId?: string;
+  /** Step 1 (new-master mode only) — master template fields. */
+  masterName?: string;
+  category?: string;
+  categories?: string[];
+  gender?: string;
+  stockMode?: "ready_stock" | "made_to_order" | "hybrid";
+  /** Step 2 — store product fields. */
+  title?: string;
+  name?: string;
+  description?: string;
+  images?: string[];
+  status?: "draft" | "active" | "archived";
+  /** Step 3 — variant fields. */
+  sku?: string;
+  sizes?: string[];
+  price?: number;
+  stock?: number;
+};
+
 export const adminCatalog = {
   /** backend-v2 seam â€” store-scoped catalogue with immutable price records. */
-  async listProducts(params?: { q?: string; status?: string; page?: number; limit?: number }) {
+  async listProducts(params?: {
+    q?: string;
+    status?: string;
+    masterProductId?: string;
+    page?: number;
+    limit?: number;
+  }) {
     void params;
     const storeId = storeIdOrThrow();
     const items = await v2Catalogue.listAllProducts(storeId, {
       q: params?.q,
+      masterProductId: params?.masterProductId,
     });
     const mapped = items.map((item) => toApiProduct(item, []));
     const filtered =
@@ -1184,12 +1214,26 @@ export const adminCatalog = {
     } as Paginated<ApiProduct>;
   },
   /**
+   * Master product listing for the Master Products screen and the
+   * attach-existing-master picker — proxies backend-v2's admin endpoint and
+   * keeps the { items, total } envelope shape callers already use.
+   */
+  listMasterProducts(params?: {
+    q?: string;
+    category?: string;
+    gender?: string;
+    limit?: number;
+    skip?: number;
+  }): Promise<{ items: V2MasterProductView[]; total: number }> {
+    return v2AdminCatalogue.listMasterProducts(params).catch(rethrowLegacy);
+  },
+  /**
    * Three-step product creation matching the backend's catalogue model:
    *   1. Create or reuse a MasterProduct (company-level template).
    *   2. Create a StoreProduct attached to the master for this store/country.
    *   3. Create each Variant with SKU + size + initial price + initial stock.
    */
-  async createProduct(dto: unknown) {
+  async createProduct(dto: AdminCreateProductInput) {
     const body = (dto ?? {}) as Record<string, unknown>;
     const { storeId, countryId } = scopeIds();
     if (!storeId || !countryId) throw new ApiError(400, "Select a store first.");

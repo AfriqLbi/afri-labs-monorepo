@@ -735,9 +735,20 @@ export function useAdminAddShipmentEvent() {
   );
 }
 
+export function useAdminMasterProducts(
+  params?: Parameters<typeof adminCatalogue.listMasterProducts>[0],
+) {
+  return useQuery({
+    queryKey: ["v2-admin-master-products", params],
+    queryFn: () => adminCatalogue.listMasterProducts(params),
+    staleTime: LIST_STALE,
+    ...PERSONAL,
+  });
+}
+
 export function useAdminMasterProductActions() {
   return useMutation2(
-    ["v2-admin-store-products", "v2-store-products"],
+    ["v2-admin-master-products", "v2-admin-store-products", "v2-store-products"],
     ({
       action,
       dto,
