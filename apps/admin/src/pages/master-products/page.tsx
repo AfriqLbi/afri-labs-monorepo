@@ -198,7 +198,10 @@ function MasterEditModal({
             {/* Header */}
             <div className="flex items-center justify-between px-7 py-5 border-b border-border shrink-0">
               <div>
-                <p className="text-[10px] tracking-[0.3em] uppercase text-primary" style={FONT_SANS}>
+                <p
+                  className="text-[10px] tracking-[0.3em] uppercase text-primary"
+                  style={FONT_SANS}
+                >
                   Edit Master Product
                 </p>
                 <h2 className="text-2xl font-light text-foreground mt-0.5" style={FONT_SERIF}>
@@ -355,24 +358,34 @@ export default function AdminMasterProductsPage() {
   const [gender, setGender] = useState("");
   const [editMaster, setEditMaster] = useState<MasterProductView | null>(null);
   const [productModalOpen, setProductModalOpen] = useState(false);
+  // Result window — the endpoint pages with skip/limit and reports `total`, so
+  // widen the fetch window from the envelope instead of truncating at 100 rows.
+  const [visibleCount, setVisibleCount] = useState(100);
 
   // Debounce the free-text filters (300ms) — same pattern as the Products page.
+  // Any filter change restarts the result window from the first page.
   useEffect(() => {
+    setVisibleCount(100);
     const t = setTimeout(() => setSearchQuery(searchInput.trim()), 300);
     return () => clearTimeout(t);
   }, [searchInput]);
   useEffect(() => {
+    setVisibleCount(100);
     const t = setTimeout(() => setCategoryFilter(categoryInput.trim()), 300);
     return () => clearTimeout(t);
   }, [categoryInput]);
+  useEffect(() => {
+    setVisibleCount(100);
+  }, [gender]);
 
   const { data, isLoading, isError } = useAdminMasterProducts({
     q: searchQuery || undefined,
     category: categoryFilter || undefined,
     gender: gender || undefined,
-    limit: 100,
+    limit: visibleCount,
   });
   const masters = data?.items ?? [];
+  const mastersTotal = data?.total ?? masters.length;
 
   const openCreateProduct = () => {
     setEditMaster(null);
@@ -380,7 +393,9 @@ export default function AdminMasterProductsPage() {
   };
 
   const viewListings = (m: MasterProductView) => {
-    navigate(`/products?master=${encodeURIComponent(m.id)}&masterName=${encodeURIComponent(m.name)}`);
+    navigate(
+      `/products?master=${encodeURIComponent(m.id)}&masterName=${encodeURIComponent(m.name)}`,
+    );
   };
 
   return (
@@ -494,24 +509,33 @@ export default function AdminMasterProductsPage() {
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    {["Name", "Categories", "Gender", "Stock Mode", "Store Listings", "Tags", "Actions"].map(
-                      (h) => (
-                        <TableHead
-                          key={h}
-                          className="text-[9px] tracking-[0.2em] uppercase"
-                          style={FONT_SANS}
-                        >
-                          {h}
-                        </TableHead>
-                      ),
-                    )}
+                    {[
+                      "Name",
+                      "Categories",
+                      "Gender",
+                      "Stock Mode",
+                      "Listings (all stores)",
+                      "Tags",
+                      "Actions",
+                    ].map((h) => (
+                      <TableHead
+                        key={h}
+                        className="text-[9px] tracking-[0.2em] uppercase"
+                        style={FONT_SANS}
+                      >
+                        {h}
+                      </TableHead>
+                    ))}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {masters.map((m) => (
                     <TableRow key={m.id}>
                       <TableCell className="py-4">
-                        <p className="text-sm font-light text-foreground truncate" style={FONT_SERIF}>
+                        <p
+                          className="text-sm font-light text-foreground truncate"
+                          style={FONT_SERIF}
+                        >
                           {m.name}
                         </p>
                         {m.description && (
@@ -562,9 +586,19 @@ export default function AdminMasterProductsPage() {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <span className="text-sm text-foreground" style={FONT_SANS}>
+                        {/* Count spans every store/country — the Products page it
+                            links to is scoped to the selected store, so surface
+                            the store ids instead of implying a per-store tally. */}
+                        <span
+                          className="text-sm text-foreground"
+                          style={FONT_SANS}
+                          title={`Listings across ${m.storeIds.length} store(s): ${m.storeIds.join(", ")}`}
+                        >
                           {m.storeProductCount}
                         </span>
+                        <p className="text-[9px] text-muted-foreground/70 mt-0.5" style={FONT_SANS}>
+                          {m.storeIds.length} store{m.storeIds.length === 1 ? "" : "s"}
+                        </p>
                       </TableCell>
                       <TableCell>
                         <p
@@ -597,6 +631,22 @@ export default function AdminMasterProductsPage() {
                   ))}
                 </TableBody>
               </Table>
+            </div>
+          )}
+          {/* Result-count / load-more affordance driven by the envelope's total */}
+          {!isLoading && !isError && mastersTotal > masters.length && (
+            <div className="flex flex-wrap items-center gap-4">
+              <p className="text-[10px] text-muted-foreground" style={FONT_SANS}>
+                Showing {masters.length} of {mastersTotal} master
+                {mastersTotal === 1 ? "" : "s"}
+              </p>
+              <button
+                onClick={() => setVisibleCount((c) => c + 100)}
+                className="text-[10px] tracking-[0.15em] uppercase text-primary border-b border-primary pb-0.5 cursor-pointer"
+                style={FONT_SANS}
+              >
+                Load more masters
+              </button>
             </div>
           )}
         </div>

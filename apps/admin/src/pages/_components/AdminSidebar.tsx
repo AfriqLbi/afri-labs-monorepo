@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -29,6 +29,7 @@ import {
   Building2,
   ShoppingBasket,
   Heart,
+  Layers,
 } from "lucide-react";
 import { cn } from "@labi/shared/lib/utils.ts";
 import { useAdminAuth } from "@labi/shared/hooks/use-auth.ts";
@@ -36,32 +37,21 @@ import { useRbac } from "@labi/shared/hooks/use-rbac.ts";
 import { ScrollArea } from "@labi/shared/components/ui/scroll-area.tsx";
 import { Separator } from "@labi/shared/components/ui/separator.tsx";
 import { Button } from "@labi/shared/components/ui/button.tsx";
-import {
-  Avatar,
-  AvatarFallback,
-} from "@labi/shared/components/ui/avatar.tsx";
+import { Avatar, AvatarFallback } from "@labi/shared/components/ui/avatar.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@labi/shared/components/ui/dropdown-menu.tsx";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@labi/shared/components/ui/tooltip.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@labi/shared/components/ui/tooltip.tsx";
 
 type NavItem = { label: string; href: string; icon: React.ReactNode };
 type NavGroup = { group: string; items: NavItem[] };
 
 const STORAGE_KEY = "labi_admin_sidebar";
 
-export default function AdminSidebar({
-  onNavigate,
-}: {
-  onNavigate?: () => void;
-}) {
+export default function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAdminAuth();
@@ -84,12 +74,16 @@ export default function AdminSidebar({
   }, [collapsed]);
 
   const handleLogout = async () => {
-    await logout();
+    onNavigate?.();
+    try {
+      await logout();
+    } catch {
+      /* local session is cleared either way */
+    }
     navigate("/login", { replace: true });
   };
 
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
   const userInitials = user?.name
     ? user.name
@@ -164,6 +158,11 @@ export default function AdminSidebar({
                       label: "Products",
                       href: "/products",
                       icon: <Package size={15} />,
+                    },
+                    {
+                      label: "Master Products",
+                      href: "/master-products",
+                      icon: <Layers size={15} />,
                     },
                     {
                       label: "Categories",
@@ -283,9 +282,7 @@ export default function AdminSidebar({
           },
         ]
       : []),
-    ...(rbac.canManageLookbooks ||
-    rbac.canManageShipping ||
-    rbac.canManageCoupons
+    ...(rbac.canManageLookbooks || rbac.canManageShipping || rbac.canManageCoupons
       ? [
           {
             group: "Content & Marketing",
@@ -400,9 +397,7 @@ export default function AdminSidebar({
                       asChild
                       className={cn(
                         "w-full h-9 text-[11px] tracking-[0.1em] uppercase transition-all",
-                        collapsed
-                          ? "justify-center px-0"
-                          : "justify-start gap-3 px-3",
+                        collapsed ? "justify-center px-0" : "justify-start gap-3 px-3",
                         active
                           ? "bg-primary/10 text-primary border-l-2 border-primary rounded-none"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
@@ -421,9 +416,7 @@ export default function AdminSidebar({
                       <Tooltip key={item.href}>
                         <TooltipTrigger asChild>{btn}</TooltipTrigger>
                         <TooltipContent side="right">
-                          <span
-                            style={{ fontFamily: "'Montserrat', sans-serif" }}
-                          >
+                          <span style={{ fontFamily: "'Montserrat', sans-serif" }}>
                             {item.label}
                           </span>
                         </TooltipContent>
@@ -459,15 +452,9 @@ export default function AdminSidebar({
         {collapsed ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full h-9 justify-center px-0"
-              >
+              <Button variant="ghost" size="sm" className="w-full h-9 justify-center px-0">
                 <Avatar className="w-6 h-6">
-                  <AvatarFallback className="text-[9px]">
-                    {userInitials}
-                  </AvatarFallback>
+                  <AvatarFallback className="text-[9px]">{userInitials}</AvatarFallback>
                 </Avatar>
               </Button>
             </DropdownMenuTrigger>
@@ -492,11 +479,7 @@ export default function AdminSidebar({
           <div className="flex items-center gap-2 px-1">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="p-0 h-auto hover:bg-transparent"
-                >
+                <Button variant="ghost" size="sm" className="p-0 h-auto hover:bg-transparent">
                   <Avatar className="w-7 h-7">
                     <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
                       {userInitials}
@@ -537,6 +520,22 @@ export default function AdminSidebar({
                 </p>
               </div>
             )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant={"ghost"}
+                  size={"icon"}
+                  aria-label={"Sign out"}
+                  onClick={handleLogout}
+                  className={"h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"}
+                >
+                  <LogOut size={14} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side={"right"}>
+                <span style={{ fontFamily: "'Montserrat', sans-serif" }}>Sign Out</span>
+              </TooltipContent>
+            </Tooltip>
           </div>
         )}
       </div>

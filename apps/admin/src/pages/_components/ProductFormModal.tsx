@@ -85,6 +85,14 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
   const [selectedMasterId, setSelectedMasterId] = useState("");
   const [masterSearchInput, setMasterSearchInput] = useState("");
   const [masterSearch, setMasterSearch] = useState("");
+  // Load-more window for the master picker — the endpoint pages with skip/total,
+  // so widen the fetch window instead of silently truncating at the first 100.
+  const [masterLimit, setMasterLimit] = useState(100);
+  // Snapshot of the chosen master, cached at selection time so the read-only
+  // reference block survives later searches that filter it out of results.
+  const [selectedMasterSnapshot, setSelectedMasterSnapshot] = useState<MasterProductView | null>(
+    null,
+  );
   const [uploadingIdx, setUploadingIdx] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -94,19 +102,24 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
   const updateMut = useAdminUpdateProduct();
   const mastersQuery = useAdminMasterProducts({
     q: masterSearch || undefined,
-    limit: 100,
+    limit: masterLimit,
   });
   const masters = mastersQuery.data?.items ?? [];
+  const mastersTotal = mastersQuery.data?.total ?? masters.length;
+  // Prefer the cached snapshot; fall back to the current page only if the
+  // snapshot is missing (e.g. a refetch replaced the items).
   const selectedMaster: MasterProductView | null =
-    masters.find((m) => m.id === selectedMasterId) ?? null;
+    selectedMasterSnapshot ?? masters.find((m) => m.id === selectedMasterId) ?? null;
   const isSaving = createMut.isPending || updateMut.isPending;
 
   useEffect(() => {
     if (open) {
       setForm(product ? productToForm(product) : emptyForm());
       setSelectedMasterId("");
+      setSelectedMasterSnapshot(null);
       setMasterSearchInput("");
       setMasterSearch("");
+      setMasterLimit(100);
       modeDefaulted.current = Boolean(product);
     }
   }, [open, product]);
@@ -221,15 +234,9 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
       stock: parseInt(form.stock) || 0,
     };
 
-    if (!isEdit && masterMode === "new") {
-      dto.masterName = form.masterName.trim();
-      dto.categories = form.categories.length ? form.categories : undefined;
-      dto.gender = form.gender || undefined;
-      // Keep backward compat: set category from categories array for legacy callers
-      if (form.categories.length === 1) dto.category = form.categories[0];
-      else if (form.categories.length === 0) dto.category = undefined;
-      else dto.category = form.categories[0]; // primary category for legacy callers
-      dto.stockMode = form.stockMode;
+    if (!isEdit) {
+      // Shared variant payload — assembled once for both master modes so the
+      // existing-master and new-master submit paths cannot drift.
       if (form.sizes.trim()) {
         dto.sizes = form.sizes
           .split(",")
@@ -237,18 +244,21 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
           .filter(Boolean);
       }
       if (form.sku.trim()) dto.sku = form.sku.trim().toUpperCase();
-    }
-    if (!isEdit && masterMode === "existing") {
-      // Attach the selected master — master creation is skipped entirely and
-      // steps 2-3 (store listing, variants, pricing) run against it.
-      dto.masterProductId = selectedMasterId;
-      if (form.sizes.trim()) {
-        dto.sizes = form.sizes
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
+
+      if (masterMode === "new") {
+        dto.masterName = form.masterName.trim();
+        dto.categories = form.categories.length ? form.categories : undefined;
+        dto.gender = form.gender || undefined;
+        // Keep backward compat: set category from categories array for legacy callers
+        if (form.categories.length === 1) dto.category = form.categories[0];
+        else if (form.categories.length === 0) dto.category = undefined;
+        else dto.category = form.categories[0]; // primary category for legacy callers
+        dto.stockMode = form.stockMode;
+      } else {
+        // Attach the selected master — master creation is skipped entirely and
+        // steps 2-3 (store listing, variants, pricing) run against it.
+        dto.masterProductId = selectedMasterId;
       }
-      if (form.sku.trim()) dto.sku = form.sku.trim().toUpperCase();
     }
 
     try {
@@ -360,7 +370,12 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                         <Field label="Master product *">
                           <select
                             value={selectedMasterId}
-                            onChange={(e) => setSelectedMasterId(e.target.value)}
+                            onChange={(e) => {
+                              setSelectedMasterId(e.target.value);
+                              setSelectedMasterSnapshot(
+                                masters.find((m) => m.id === e.target.value) ?? null,
+                              );
+                            }}
                             className="checkout-input"
                           >
                             <option value="">Select a master product…</option>
@@ -373,6 +388,24 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                             ))}
                           </select>
                         </Field>
+                      )}
+                      {masters.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <p className="text-[10px] text-muted-foreground" style={FONT_SANS}>
+                            Showing {masters.length} of {mastersTotal} master
+                            {mastersTotal === 1 ? "" : "s"}
+                          </p>
+                          {masters.length < mastersTotal && (
+                            <button
+                              type="button"
+                              onClick={() => setMasterLimit((l) => l + 100)}
+                              className="text-[10px] tracking-[0.15em] uppercase text-primary border-b border-primary pb-0.5 cursor-pointer"
+                              style={FONT_SANS}
+                            >
+                              Load more masters
+                            </button>
+                          )}
+                        </div>
                       )}
                       {selectedMaster && (
                         <div className="border border-border bg-muted/20 p-4 space-y-2">
