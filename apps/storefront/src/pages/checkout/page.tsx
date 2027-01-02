@@ -233,7 +233,11 @@ export default function CheckoutPage() {
   // storefront display currency — so scale with the store currency's divisor.
   const orderValueMinorUnits = Math.round(subtotal * minorDivisor(STORE_CURRENCY));
 
-  const { data: shippingEst, isLoading: estLoading } = useShippingEstimate(
+  const {
+    data: shippingEst,
+    isLoading: estLoading,
+    refetch: refetchEstimate,
+  } = useShippingEstimate(
     estimateAddress,
     totalWeightGrams,
     serverCart?.id,
@@ -253,6 +257,9 @@ export default function CheckoutPage() {
   const shippingFeeNaira =
     shippingEst == null ? null : shippingEst.status === "PICKUP" ? 0 : feeAddableMajor;
   const shippingLineLabel = (() => {
+    // Pickup estimates contribute a zero fee — label the row properly instead
+    // of falling through to the "—" placeholder.
+    if (shippingEst?.status === "PICKUP") return "Store pickup · free";
     if (shippingEst == null || calculatedFee == null) return null;
     if (calculatedFee.amount === 0) return "Free";
     const formatted = formatShippingFee(calculatedFee.amount, calculatedFee.currency);
@@ -266,6 +273,9 @@ export default function CheckoutPage() {
 
   const isQuoteZone = shippingEst?.status === "QUOTE_REQUIRED";
   const isNoZone = shippingEst?.status === "NO_ZONE";
+  // Transport/backend failures surface as UNAVAILABLE — retryable, unlike the
+  // terminal NO_ZONE "destination not configured" state.
+  const isUnavailable = shippingEst?.status === "UNAVAILABLE";
 
   const total = shippingFeeNaira != null ? subtotal + shippingFeeNaira : subtotal;
   const currentStepIdx = STEPS.findIndex((s) => s.id === step);
@@ -316,6 +326,11 @@ export default function CheckoutPage() {
       );
       return;
     }
+    if (isUnavailable) {
+      toast.error("We couldn't reach shipping rates just now — please retry.");
+      refetchEstimate();
+      return;
+    }
     setSubmitting(true);
 
     const shippingAddress: ShippingAddress = {
@@ -343,8 +358,24 @@ export default function CheckoutPage() {
         // Default to paystack so the stored hint is consistent.
         paymentProvider: isQuoteZone ? "paystack" : paymentProvider,
         shippingAddress,
-        // Reflect the pickup choice so the backend skips delivery fees
-        pickup: shippingEst?.status === "PICKUP" || undefined,
+        // Estimate-derived delivery marker + fee: quote-needed orders persist
+        // the REQUESTED quote marker, pickup orders persist "store_pickup"
+        // (the legacy boolean hint is stripped client-side), and calculated
+        // orders carry their fee in store-currency minor units.
+        deliveryMethod:
+          shippingEst == null
+            ? undefined
+            : shippingEst.status === "QUOTE_REQUIRED"
+              ? "quote_required"
+              : shippingEst.status === "PICKUP"
+                ? "store_pickup"
+                : shippingEst.status === "CALCULATED"
+                  ? shippingEst.zone
+                  : undefined,
+        deliveryFee:
+          calculatedFee && calculatedFee.currency === STORE_CURRENCY
+            ? calculatedFee.amount
+            : undefined,
         chargeCurrency: activeCurrency !== "NGN" ? activeCurrency : undefined,
         fxRateSnapshot,
       });
@@ -637,6 +668,7 @@ export default function CheckoutPage() {
                         country={shipping.country}
                         formatAmount={formatAmount}
                         hasWeightGap={hasWeightGap}
+                        onRetry={() => refetchEstimate()}
                       />
 
                       {/* Gateway notice */}
@@ -757,7 +789,7 @@ export default function CheckoutPage() {
                         <BackBtn onClick={() => setStep("shipping")} />
                         <button
                           type="submit"
-                          disabled={submitting || isNoZone}
+                          disabled={submitting || isNoZone || isUnavailable}
                           className="flex-[2] bg-primary text-primary-foreground py-4 text-xs tracking-[0.2em] uppercase font-semibold hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
                           style={{ fontFamily: "'Montserrat', sans-serif" }}
                         >
@@ -788,7 +820,7 @@ export default function CheckoutPage() {
               <OrderSummary
                 lines={serverCart?.lines ?? []}
                 subtotal={subtotal}
-                shippingLineLabel={shippingLineLabel}
+                shippingLineLabel={isUnavailable ? "Unavailable — retry" : shippingLineLabel}
                 isQuoteZone={isQuoteZone}
                 estLoading={estLoading && step === "payment"}
                 total={total}
@@ -813,12 +845,14 @@ function ShippingEstimateBanner({
   country,
   formatAmount,
   hasWeightGap,
+  onRetry,
 }: {
   isLoading: boolean;
   estimate: ShippingEstimateResult | null;
   country: string;
   formatAmount: (kobo: number) => string;
   hasWeightGap?: boolean;
+  onRetry?: () => void;
 }) {
   if (isLoading) {
     return (
@@ -834,6 +868,32 @@ function ShippingEstimateBanner({
     );
   }
   if (!estimate) return null;
+
+  // Backend-unreachable / malformed reply — retryable, and deliberately NOT
+  // the NO_ZONE "destination not configured" dead end below.
+  if (estimate.status === "UNAVAILABLE") {
+    return (
+      <div className="flex items-start gap-3 px-4 py-3 border border-amber-500/40 bg-amber-500/5">
+        <AlertCircle size={14} className="text-amber-500 mt-0.5 shrink-0" />
+        <div className="space-y-1">
+          <p
+            className="text-xs text-foreground font-medium"
+            style={{ fontFamily: "'Montserrat', sans-serif" }}
+          >
+            We couldn't reach shipping rates just now — please try again.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-1.5 text-[10px] tracking-[0.1em] uppercase text-primary hover:underline cursor-pointer"
+            style={{ fontFamily: "'Montserrat', sans-serif" }}
+          >
+            Retry estimate
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (estimate.status === "NO_ZONE") {
     const waLink = `https://wa.me/${import.meta.env.VITE_WHATSAPP_NUMBER ?? "2348000000000"}?text=${encodeURIComponent(`Hi LABI, I need a shipping quote to ${country}`)}`;

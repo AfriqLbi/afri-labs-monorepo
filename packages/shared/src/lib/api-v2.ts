@@ -294,8 +294,10 @@ export type ProductListItem = {
   currency: string | null;
   totalAvailableStock: number;
   inStock: boolean;
+  tags?: string[];
   categories?: string[];
   gender?: string | null;
+  status?: string;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -810,7 +812,12 @@ export const catalogue = {
    */
   async listAllProducts(
     storeId: string,
-    params?: { q?: string; category?: string; masterProductId?: string },
+    params?: {
+      q?: string;
+      category?: string;
+      masterProductId?: string;
+      isActive?: boolean;
+    },
   ): Promise<ProductListItem[]> {
     const out: ProductListItem[] = [];
     for (let page = 0; page < 10; page++) {
@@ -862,6 +869,7 @@ export const adminCatalogue = {
     category?: string;
     categories?: string[];
     gender?: string;
+    tags?: string[];
     stockMode?: string;
   }) {
     return request<OrgDoc>("POST", "/master-products", dto, {
@@ -1154,8 +1162,16 @@ export const cart = {
     loyaltyPointsToRedeem?: number;
     loyaltyRedemptionRateMinorUnits?: number;
     gift?: Record<string, unknown>;
+    /**
+     * Legacy pickup hint — never forwarded: CartCheckoutDto is
+     * whitelist-validated and has no `pickup` key; pickup orders instead send
+     * deliveryMethod "store_pickup".
+     */
+    pickup?: boolean;
   }) {
-    return request<CreateOrderResult>("POST", "/cart/checkout", dto);
+    const { pickup: _pickup, ...body } = dto;
+    void _pickup;
+    return request<CreateOrderResult>("POST", "/cart/checkout", body);
   },
 };
 
@@ -1219,6 +1235,25 @@ export const orders = {
   cancel(id: string) {
     return request<OrderDoc>("PATCH", `/orders/${id}/cancel`, undefined, {
       context: "customer",
+    });
+  },
+  /**
+   * Submit an admin shipping quote for a quote-needed order
+   * (`deliveryMethod = "quote_required"`). Amount is minor currency units.
+   */
+  submitShippingQuote(
+    id: string,
+    dto: {
+      amount: number;
+      currency?: string;
+      carrier?: string | null;
+      etaDays?: number;
+      note?: string | null;
+      validDays?: number;
+    },
+  ) {
+    return request<OrderDoc>("PATCH", `/orders/${id}/shipping-quote`, dto, {
+      context: "admin",
     });
   },
 };

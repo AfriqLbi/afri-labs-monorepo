@@ -47,6 +47,7 @@ import {
   TableHead,
   TableCell,
 } from "@labi/shared/components/ui/table.tsx";
+import { AdminCheckbox } from "@labi/shared/components/admin/AdminToggle.tsx";
 import type { ApiShippingZone, ApiOrder, ApiShippingSettings } from "@labi/shared/lib/api.ts";
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
@@ -127,6 +128,7 @@ function emptyZone(): ApiShippingZone {
     rates: [],
     pickupAvailable: false,
     currency: "NGN",
+    carrier: null,
   };
 }
 
@@ -269,7 +271,11 @@ function ZonesTab() {
                 >
                   {z.countries.length ? z.countries.join(", ") : "All countries"}
                   {z.states.length > 0 ? ` (${z.states.join(", ")})` : ""}
-                  {" · "}Priority {z.priority}
+                  {" · "}
+                  {z.type ?? (z.pickupAvailable ? "store_pickup" : "own_rider")}
+                  {z.carrier ? ` · ${z.carrier}` : ""}
+                  {" · Priority "}
+                  {z.priority}
                   {z.etaMinDays != null && z.etaMaxDays != null
                     ? ` · ${z.etaMinDays}–${z.etaMaxDays} days`
                     : ""}
@@ -521,6 +527,27 @@ function ZoneEditor({
             </select>
           </EF>
 
+          {/* Delivery type — the backend DeliveryMethod.type; kept in sync
+              with the Pickup-available checkbox below so both edits persist. */}
+          <EF label="Delivery type" hint="resent to PATCH /delivery-methods/:id on save">
+            <select
+              value={zone.type ?? (zone.pickupAvailable ? "store_pickup" : "own_rider")}
+              onChange={(e) =>
+                onChange({
+                  ...zone,
+                  type: e.target.value,
+                  pickupAvailable: e.target.value === "store_pickup",
+                })
+              }
+              className="checkout-input"
+            >
+              <option value="own_rider">Own rider</option>
+              <option value="courier">Courier</option>
+              <option value="store_pickup">Store pickup</option>
+              <option value="international">International</option>
+            </select>
+          </EF>
+
           {/* Countries — searchable multi-select dropdown */}
           <EF label="Countries" hint="select all that apply — leave empty for fallback zone">
             <CountryMultiSelect
@@ -564,20 +591,24 @@ function ZoneEditor({
             { field: "isFallback" as const, label: "Fallback zone" },
             { field: "pickupAvailable" as const, label: "Pickup available" },
           ].map(({ field, label }) => (
-            <label key={field} className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={!!zone[field]}
-                onChange={(e) => set(field, e.target.checked)}
-                className="w-4 h-4 accent-primary"
-              />
-              <span
-                className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
-                style={{ fontFamily: "'Montserrat', sans-serif" }}
-              >
-                {label}
-              </span>
-            </label>
+            <AdminCheckbox
+              key={field}
+              checked={!!zone[field]}
+              onCheckedChange={(v) => {
+                if (field === "pickupAvailable") {
+                  // Mirror the delivery type so the update payload always
+                  // carries a consistent type/pickup pair.
+                  onChange({
+                    ...zone,
+                    pickupAvailable: v,
+                    type: v ? "store_pickup" : "own_rider",
+                  });
+                  return;
+                }
+                set(field, v);
+              }}
+              label={label}
+            />
           ))}
         </div>
       </Section>
@@ -780,6 +811,14 @@ function ZoneEditor({
                 set("etaMaxDays", e.target.value === "" ? undefined : parseInt(e.target.value))
               }
               className="checkout-input"
+            />
+          </EF>
+          <EF label="Carrier" hint="e.g. DHL Express — blank for own rider">
+            <input
+              value={zone.carrier ?? ""}
+              onChange={(e) => set("carrier", e.target.value || null)}
+              className="checkout-input"
+              placeholder="DHL Express"
             />
           </EF>
         </div>
@@ -1426,6 +1465,14 @@ function SettingsTab() {
 
   return (
     <div className="max-w-lg space-y-6">
+      <p
+        className="text-[10px] tracking-wide text-muted-foreground"
+        style={{ fontFamily: "'Montserrat', sans-serif" }}
+      >
+        Values persist per scoped store under Store.settings (quoteSlaHours, quoteValidDays,
+        adminAlertEmails, quoteAmountCapMinorUnits) and survive save/reload; sibling store settings
+        keys are merged, never replaced.
+      </p>
       <EF label="Quote SLA — hours before admin alert fires">
         <input
           type="number"
@@ -1689,44 +1736,31 @@ function CountryMultiSelect({
             filtered.map((c) => {
               const isSelected = selected.includes(c.code);
               return (
-                <button
+                <AdminCheckbox
                   key={c.code}
-                  type="button"
-                  onClick={() => toggle(c.code)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                  checked={isSelected}
+                  onCheckedChange={() => toggle(c.code)}
+                  name={`${c.code} ${c.name}`}
+                  className={`w-full px-3 py-2.5 gap-3 transition-colors ${
                     isSelected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted/60"
                   }`}
-                >
-                  <div
-                    className={`w-4 h-4 border flex items-center justify-center shrink-0 ${
-                      isSelected ? "border-primary bg-primary" : "border-border"
-                    }`}
-                  >
-                    {isSelected && (
-                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                        <path
-                          d="M1.5 5L4 7.5L8.5 2.5"
-                          stroke="currentColor"
-                          strokeWidth="1.5"
-                          strokeLinecap="square"
-                          className="text-primary-foreground"
-                        />
-                      </svg>
-                    )}
-                  </div>
-                  <span
-                    className="text-[10px] tracking-[0.1em] uppercase font-semibold shrink-0"
-                    style={{ fontFamily: "'Montserrat', sans-serif" }}
-                  >
-                    {c.code}
-                  </span>
-                  <span
-                    className="text-xs text-muted-foreground truncate"
-                    style={{ fontFamily: "'Montserrat', sans-serif" }}
-                  >
-                    {c.name}
-                  </span>
-                </button>
+                  label={
+                    <>
+                      <span
+                        className="text-[10px] tracking-[0.1em] uppercase font-semibold shrink-0"
+                        style={{ fontFamily: "'Montserrat', sans-serif" }}
+                      >
+                        {c.code}
+                      </span>
+                      <span
+                        className="text-xs text-muted-foreground truncate"
+                        style={{ fontFamily: "'Montserrat', sans-serif" }}
+                      >
+                        {c.name}
+                      </span>
+                    </>
+                  }
+                />
               );
             })
           )}

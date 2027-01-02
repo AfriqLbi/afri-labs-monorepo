@@ -229,7 +229,10 @@ export function toApiProduct(
     (m["categoryName"] as string | undefined) ?? String(categorySlug).replace(/[-_]/g, " ");
   const images = item.imageUrls?.length > 0 ? item.imageUrls : (item.images ?? []);
   const sizes = sizesFromVariants(variants);
-  const tags = tagsOf(item);
+  // Prefer the master-owned tags the enriched listing carries; fall back to
+  // metadata-stored tags for older payloads that never set them.
+  const tags = item.tags ?? tagsOf(item);
+  const masterCategories = item.categories ?? [];
 
   return {
     _id: item._id,
@@ -242,7 +245,9 @@ export function toApiProduct(
     categoryName,
     categorySlug,
     categoryId: item.masterProductId,
-    categories: [{ id: item.masterProductId, name: categoryName, slug: categorySlug }],
+    categories: masterCategories.length
+      ? masterCategories.map((c) => ({ id: c, name: c, slug: c }))
+      : [{ id: item.masterProductId, name: categoryName, slug: categorySlug }],
     price: item.fromPriceMinorUnits != null ? major(item.fromPriceMinorUnits) : 0,
     currency: item.currency ?? "NGN",
     compareAtPrice: null,
@@ -252,7 +257,9 @@ export function toApiProduct(
     description: item.description ?? "",
     descriptionHtml: item.description ?? "",
     specs: specsOf(item),
-    status: item.isActive ? "active" : "draft",
+    status: String(
+      item.status ?? (item.isActive ? "active" : "draft"),
+    ) as import("./api.ts").ApiProduct["status"],
     tags,
     sizes,
     ratingAvg: 0,
@@ -362,7 +369,41 @@ function mapShippingAddress(doc: Record<string, unknown>): ShippingAddress {
 
 export function toApiOrder(doc: OrgDoc): ApiOrder {
   const record = doc as Record<string, unknown>;
-  const status = mapOrderStatus(record["status"]);
+  const deliveryMethod = String(record["deliveryMethod"] ?? "");
+  const quote = (record["shippingQuote"] ?? null) as Record<string, unknown> | null;
+  const quoteState = quote != null ? String(quote["state"] ?? "") : "";
+  const isQuoteNeeded = deliveryMethod === "quote_required";
+  const isQuoted = quoteState === "QUOTED";
+  const mappedStatus = mapOrderStatus(record["status"]);
+  const status: LegacyStatus =
+    isQuoteNeeded && !isQuoted && mappedStatus === "pending_payment"
+      ? "awaiting_shipping_quote"
+      : mappedStatus;
+  const deliveryFeeMinor = Number(record["deliveryFee"] ?? 0);
+  const shippingStatus: ApiOrder["shippingStatus"] = isQuoted
+    ? "QUOTED"
+    : isQuoteNeeded
+      ? "AWAITING_QUOTE"
+      : deliveryMethod === "store_pickup"
+        ? "PICKUP"
+        : deliveryFeeMinor > 0
+          ? "CALCULATED"
+          : "NOT_CALCULATED";
+  const shippingQuote: ApiOrder["shippingQuote"] = quote
+    ? {
+        state: quoteState as ApiOrder["shippingQuote"] extends null
+          ? never
+          : NonNullable<ApiOrder["shippingQuote"]>["state"],
+        amount: quote["amount"] != null ? Number(quote["amount"]) : undefined,
+        currency: (quote["currency"] as string | undefined) ?? String(record["currency"] ?? "NGN"),
+        carrier: (quote["carrier"] as string | null) ?? undefined,
+        etaDays: quote["etaDays"] != null ? Number(quote["etaDays"]) : undefined,
+        note: (quote["note"] as string | null) ?? undefined,
+        validUntil: (quote["validUntil"] as string | null) ?? undefined,
+        requestedAt: (quote["requestedAt"] as string | null) ?? undefined,
+        quotedAt: (quote["quotedAt"] as string | null) ?? undefined,
+      }
+    : null;
   return {
     _id: String(record["_id"] ?? record["id"] ?? ""),
     orderNumber: String(record["orderNumber"] ?? record["_id"] ?? ""),
@@ -374,7 +415,7 @@ export function toApiOrder(doc: OrgDoc): ApiOrder {
     discountAmount: 0,
     total: major(record["total"]),
     currency: String(record["currency"] ?? "NGN"),
-    chargeCurrency: "",
+    chargeCurrency: String(record["currency"] ?? "NGN"),
     displayCurrency: null,
     chargeTotal: null,
     ngnTotal: major(record["total"]),
@@ -387,11 +428,11 @@ export function toApiOrder(doc: OrgDoc): ApiOrder {
     checkoutUrl: (record["paymentUrl"] as string | null) ?? null,
     shippingAddress: mapShippingAddress(record),
     shippingFee: major(record["deliveryFee"]),
-    shippingFeeSource: null,
-    shippingZoneName: null,
+    shippingFeeSource: isQuoted ? "quote" : deliveryFeeMinor > 0 ? "delivery-method" : null,
+    shippingZoneName: deliveryMethod || null,
     chargeableWeightGrams: null,
-    shippingStatus: Number(record["deliveryFee"] ?? 0) > 0 ? "CALCULATED" : "NOT_CALCULATED",
-    shippingQuote: null,
+    shippingStatus,
+    shippingQuote,
     shippingAdjustments: [],
     productionStage:
       status === "fulfilled"
