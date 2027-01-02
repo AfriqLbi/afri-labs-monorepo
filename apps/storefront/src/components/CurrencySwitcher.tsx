@@ -29,10 +29,6 @@ export default function CurrencySwitcher() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
-  // Hide when there is nothing to switch between — showing the picker would
-  // imply FX conversion that does not happen (decision D4).
-  if (!isLoading && enabledCurrencies.length <= 1) return null;
-
   const activeRate = rates.find((r) => r.currency === activeCurrency);
   const activeFlag = activeRate?.flag ?? "🌍";
   const activeCode = activeCurrency;
@@ -95,6 +91,10 @@ export default function CurrencySwitcher() {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
+
+  // Hide when there is nothing to switch between — showing the picker would
+  // imply FX conversion that does not happen (decision D4).
+  if (!isLoading && enabledCurrencies.length <= 1) return null;
 
   // ── Render ───────────────────────────────────────────────────────────────
 
