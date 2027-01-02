@@ -126,6 +126,7 @@ function emptyZone(): ApiShippingZone {
     isActive: true,
     rates: [],
     pickupAvailable: false,
+    currency: "NGN",
   };
 }
 

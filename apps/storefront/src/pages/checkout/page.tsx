@@ -112,6 +112,11 @@ function toIso(country: string): string {
 // ── Currency helpers ───────────────────────────────────────────────────────────
 // Shipping estimate fees are denominated in the matched delivery method's
 // currency (ISO 4217), which can differ from the storefront display currency.
+// The cart subtotal and the checkout totals pipeline are denominated in the
+// store currency (NGN, kobo), converted to the display currency only at
+// format time — so anything folded into `subtotal`/`total` must be NGN.
+
+const STORE_CURRENCY = "NGN";
 
 const ZERO_DECIMAL_CURRENCIES = new Set([
   "BIF",
@@ -223,9 +228,10 @@ export default function CheckoutPage() {
   // server cart to resolve from.
   const hasWeightGap = items.length > 0 && totalWeightGrams === 0 && !serverCart?.id;
 
-  // Subtotal in the display currency's minor units — the unit the backend's
-  // free-delivery thresholds compare against.
-  const orderValueMinorUnits = Math.round(subtotal * minorDivisor(activeCurrency));
+  // The cart subtotal is major naira; the backend's free-delivery thresholds
+  // compare minor units of the store currency (NGN), regardless of the
+  // storefront display currency — so scale with the store currency's divisor.
+  const orderValueMinorUnits = Math.round(subtotal * minorDivisor(STORE_CURRENCY));
 
   const { data: shippingEst, isLoading: estLoading } = useShippingEstimate(
     estimateAddress,
@@ -236,12 +242,12 @@ export default function CheckoutPage() {
   );
 
   // The estimate fee is denominated in the matched delivery method's currency.
-  // Fold it into the active-currency total only when the currencies agree;
-  // otherwise show it in its own currency and keep the total at the subtotal —
-  // the order pipeline prices shipping server-side regardless.
+  // Fold it into the NGN-denominated total only when the fee currency is the
+  // store currency; otherwise show it in its own currency and keep the total
+  // at the subtotal — the order pipeline prices shipping server-side anyway.
   const calculatedFee = shippingEst?.status === "CALCULATED" ? shippingEst.fee : null;
   const feeAddableMajor =
-    calculatedFee && calculatedFee.currency === activeCurrency
+    calculatedFee && calculatedFee.currency === STORE_CURRENCY
       ? calculatedFee.amount / minorDivisor(calculatedFee.currency)
       : null;
   const shippingFeeNaira =
@@ -250,9 +256,12 @@ export default function CheckoutPage() {
     if (shippingEst == null || calculatedFee == null) return null;
     if (calculatedFee.amount === 0) return "Free";
     const formatted = formatShippingFee(calculatedFee.amount, calculatedFee.currency);
-    return calculatedFee.currency === activeCurrency
+    // Gate the disclosure note on the same store-currency condition used for
+    // fee folding: a fee in any non-store currency is excluded from the
+    // displayed total, so it must always carry the "charged separately" note.
+    return calculatedFee.currency === STORE_CURRENCY
       ? formatted
-      : `${formatted} · charged in ${calculatedFee.currency}`;
+      : `${formatted} · charged separately in ${calculatedFee.currency}`;
   })();
 
   const isQuoteZone = shippingEst?.status === "QUOTE_REQUIRED";
