@@ -17,11 +17,7 @@ import { formatPrice } from "@labi/shared/lib/products.ts";
 import { useAuth } from "@labi/shared/hooks/use-auth.ts";
 import { useCurrency } from "@labi/shared/components/providers/currency.tsx";
 import { useShippingEstimate } from "@labi/shared/hooks/use-api.ts";
-import {
-  orders as ordersApi,
-  type ShippingAddress,
-  ApiError,
-} from "@labi/shared/lib/api.ts";
+import { orders as ordersApi, type ShippingAddress, ApiError } from "@labi/shared/lib/api.ts";
 import Header from "../_components/Header.tsx";
 import Footer from "../_components/Footer.tsx";
 import { toast } from "sonner";
@@ -124,13 +120,7 @@ export default function CheckoutPage() {
     { id: "payment", label: t("checkout.paymentMethod") },
   ];
 
-  const {
-    items,
-    subtotal,
-    clearCart,
-    serverCart,
-    isLoading: cartLoading,
-  } = useCart();
+  const { items, subtotal, clearCart, serverCart, isLoading: cartLoading } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
   const { activeCurrency, rates, fxBuffer, formatAmount } = useCurrency();
@@ -168,11 +158,10 @@ export default function CheckoutPage() {
   const isNgn = activeCurrency === "NGN";
   const stripeEnabled = import.meta.env.VITE_STRIPE_ENABLED === "true";
   // Paystack only supports NGN and USD for Nigerian businesses
-  const paystackSupported =
-    activeCurrency === "NGN" || activeCurrency === "USD";
-  const [paymentProvider, setPaymentProvider] = useState<
-    "paystack" | "flutterwave" | "stripe"
-  >("paystack"); // Paystack is always the default — it handles all currencies
+  const paystackSupported = activeCurrency === "NGN" || activeCurrency === "USD";
+  const [paymentProvider, setPaymentProvider] = useState<"paystack" | "flutterwave" | "stripe">(
+    "paystack",
+  ); // Paystack is always the default — it handles all currencies
 
   useEffect(() => {
     // When switching to Stripe-only mode for a currency, enforce it;
@@ -180,20 +169,31 @@ export default function CheckoutPage() {
     if (!isNgn && stripeEnabled && paymentProvider === "stripe") return;
     if (isNgn && paymentProvider === "stripe") setPaymentProvider("paystack");
     // If Paystack was selected but the currency switched to one it doesn't support, move to Flutterwave
-    if (!paystackSupported && paymentProvider === "paystack")
-      setPaymentProvider("flutterwave");
+    if (!paystackSupported && paymentProvider === "paystack") setPaymentProvider("flutterwave");
   }, [isNgn, stripeEnabled, paymentProvider, paystackSupported]);
 
   // ── Shipping estimate ──────────────────────────────────────────────────────
 
-  const { data: shippingEst, isLoading: estLoading } =
-    useShippingEstimate(estimateAddress);
+  const totalWeightGrams = items.reduce(
+    (sum, item) => sum + (item.weightGrams ?? 0) * item.quantity,
+    0,
+  );
+
+  // True when at least one cart item has no weight data — seeded before this
+  // deploy or from a product with no weight set. The shipping fee may then be
+  // computed as if the cart weighs nothing, which could put it in the wrong
+  // bracket.
+  const hasWeightGap = items.length > 0 && totalWeightGrams === 0;
+
+  const { data: shippingEst, isLoading: estLoading } = useShippingEstimate(
+    estimateAddress,
+    totalWeightGrams,
+  );
 
   // Compute the shipping fee and UI state from the estimate
   const shippingFeeNaira = (() => {
     if (!shippingEst) return null;
-    if (shippingEst.status === "CALCULATED")
-      return shippingEst.fee.amount / 100;
+    if (shippingEst.status === "CALCULATED") return shippingEst.fee.amount / 100;
     if (shippingEst.status === "PICKUP") return 0;
     return null; // QUOTE_REQUIRED or NO_ZONE
   })();
@@ -201,8 +201,7 @@ export default function CheckoutPage() {
   const isQuoteZone = shippingEst?.status === "QUOTE_REQUIRED";
   const isNoZone = shippingEst?.status === "NO_ZONE";
 
-  const total =
-    shippingFeeNaira != null ? subtotal + shippingFeeNaira : subtotal;
+  const total = shippingFeeNaira != null ? subtotal + shippingFeeNaira : subtotal;
   const currentStepIdx = STEPS.findIndex((s) => s.id === step);
 
   // Trigger estimate when entering the payment step
@@ -267,9 +266,7 @@ export default function CheckoutPage() {
     try {
       const rateEntry = rates.find((r) => r.currency === activeCurrency);
       const fxRateSnapshot =
-        !isNgn && rateEntry
-          ? { rate: rateEntry.rate, buffer: fxBuffer }
-          : undefined;
+        !isNgn && rateEntry ? { rate: rateEntry.rate, buffer: fxBuffer } : undefined;
 
       const result = await ordersApi.create({
         cartId: serverCart?.id,
@@ -297,12 +294,8 @@ export default function CheckoutPage() {
       clearCart();
 
       if (isQuote) {
-        toast.success(
-          "Order placed! We'll email you a shipping quote within 24 hours.",
-        );
-        navigate(
-          `/checkout/confirm?ref=${encodeURIComponent(paymentRef ?? "")}`,
-        );
+        toast.success("Order placed! We'll email you a shipping quote within 24 hours.");
+        navigate(`/checkout/confirm?ref=${encodeURIComponent(paymentRef ?? "")}`);
       } else if (url) {
         toast.success("Order created! Redirecting to payment…");
         // Head straight to the hosted gateway — the confirmation page is
@@ -312,15 +305,11 @@ export default function CheckoutPage() {
         // Gateway session couldn't be created — send them to the confirm page
         // where they can retry or track the order.
         toast.success("Order created!");
-        navigate(
-          `/checkout/confirm?ref=${encodeURIComponent(paymentRef ?? "")}`,
-        );
+        navigate(`/checkout/confirm?ref=${encodeURIComponent(paymentRef ?? "")}`);
       }
     } catch (err) {
       toast.error(
-        err instanceof ApiError
-          ? err.message
-          : "Could not create your order. Please try again.",
+        err instanceof ApiError ? err.message : "Could not create your order. Please try again.",
       );
     } finally {
       setSubmitting(false);
@@ -428,9 +417,7 @@ export default function CheckoutPage() {
                           type="email"
                           required
                           value={contact.email}
-                          onChange={(e) =>
-                            setContact({ ...contact, email: e.target.value })
-                          }
+                          onChange={(e) => setContact({ ...contact, email: e.target.value })}
                           placeholder="amara@email.com"
                           className="checkout-input"
                         />
@@ -439,9 +426,7 @@ export default function CheckoutPage() {
                         <input
                           required
                           value={contact.phone}
-                          onChange={(e) =>
-                            setContact({ ...contact, phone: e.target.value })
-                          }
+                          onChange={(e) => setContact({ ...contact, phone: e.target.value })}
                           placeholder="+234 800 000 0000"
                           className="checkout-input"
                         />
@@ -568,9 +553,7 @@ export default function CheckoutPage() {
                       </div>
                       <div className="flex gap-3">
                         <BackBtn onClick={() => setStep("contact")} />
-                        <NextBtn className="flex-[2]">
-                          Continue to Payment
-                        </NextBtn>
+                        <NextBtn className="flex-[2]">Continue to Payment</NextBtn>
                       </div>
                     </form>
                   </StepPanel>
@@ -587,6 +570,7 @@ export default function CheckoutPage() {
                         estimate={shippingEst ?? null}
                         country={shipping.country}
                         formatAmount={formatAmount}
+                        hasWeightGap={hasWeightGap}
                       />
 
                       {/* Gateway notice */}
@@ -605,20 +589,14 @@ export default function CheckoutPage() {
                       {/* FX lock banner */}
                       {!isNgn && !isQuoteZone && (
                         <div className="bg-primary/5 border border-primary/20 px-4 py-3 flex items-start gap-3">
-                          <Clock
-                            size={14}
-                            className="text-primary mt-0.5 shrink-0"
-                          />
+                          <Clock size={14} className="text-primary mt-0.5 shrink-0" />
                           <p
                             className="text-xs text-muted-foreground leading-relaxed"
                             style={{ fontFamily: "'Montserrat', sans-serif" }}
                           >
                             Your price in{" "}
-                            <span className="text-primary font-semibold">
-                              {activeCurrency}
-                            </span>{" "}
-                            is locked for 30 minutes from when your order is
-                            created.
+                            <span className="text-primary font-semibold">{activeCurrency}</span> is
+                            locked for 30 minutes from when your order is created.
                           </p>
                         </div>
                       )}
@@ -768,11 +746,13 @@ function ShippingEstimateBanner({
   estimate,
   country,
   formatAmount,
+  hasWeightGap,
 }: {
   isLoading: boolean;
   estimate: ShippingEstimateResult | null;
   country: string;
   formatAmount: (kobo: number) => string;
+  hasWeightGap?: boolean;
 }) {
   if (isLoading) {
     return (
@@ -838,8 +818,7 @@ function ShippingEstimateBanner({
               className="text-[11px] text-primary"
               style={{ fontFamily: "'Montserrat', sans-serif" }}
             >
-              Estimate: {formatAmount(range.minNgn)} –{" "}
-              {formatAmount(range.maxNgn)}
+              Estimate: {formatAmount(range.minNgn)} – {formatAmount(range.maxNgn)}
             </p>
           )}
           {estimate.etaDays && (
@@ -872,18 +851,22 @@ function ShippingEstimateBanner({
             className="text-xs text-foreground font-medium"
             style={{ fontFamily: "'Montserrat', sans-serif" }}
           >
-            {estimate.status === "PICKUP"
-              ? "Pickup — Free"
-              : `Shipping to ${estimate.zone}`}
+            {estimate.status === "PICKUP" ? "Pickup — Free" : `Shipping to ${estimate.zone}`}
           </p>
           {estimate.status === "CALCULATED" && (
             <p
               className="text-sm text-primary font-semibold"
               style={{ fontFamily: "'Montserrat', sans-serif" }}
             >
-              {estimate.fee.amount === 0
-                ? "Free"
-                : formatAmount(estimate.fee.amount)}
+              {estimate.fee.amount === 0 ? "Free" : formatAmount(estimate.fee.amount)}
+            </p>
+          )}
+          {hasWeightGap && (
+            <p
+              className="text-[10px] text-amber-600 dark:text-amber-400"
+              style={{ fontFamily: "'Montserrat', sans-serif" }}
+            >
+              Weight data unavailable for some items — fee may adjust when confirmed.
             </p>
           )}
           {estimate.etaDays && (
@@ -891,8 +874,7 @@ function ShippingEstimateBanner({
               className="text-[11px] text-muted-foreground"
               style={{ fontFamily: "'Montserrat', sans-serif" }}
             >
-              Estimated delivery: {estimate.etaDays[0]}–{estimate.etaDays[1]}{" "}
-              days
+              Estimated delivery: {estimate.etaDays[0]}–{estimate.etaDays[1]} days
             </p>
           )}
           {estimate.status === "CALCULATED" && estimate.customerNote && (
@@ -946,11 +928,7 @@ function OrderSummary({
             <div key={line.productId} className="flex gap-3">
               <div className="relative w-16 h-20 shrink-0 overflow-hidden bg-muted">
                 {line.image && (
-                  <img
-                    src={line.image}
-                    alt={line.title}
-                    className="w-full h-full object-cover"
-                  />
+                  <img src={line.image} alt={line.title} className="w-full h-full object-cover" />
                 )}
                 <span className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
                   {line.quantity}
@@ -1003,15 +981,9 @@ function OrderSummary({
             >
               Shipping
             </span>
-            <span
-              className="text-sm"
-              style={{ fontFamily: "'Montserrat', sans-serif" }}
-            >
+            <span className="text-sm" style={{ fontFamily: "'Montserrat', sans-serif" }}>
               {estLoading ? (
-                <Loader2
-                  size={12}
-                  className="animate-spin text-muted-foreground inline"
-                />
+                <Loader2 size={12} className="animate-spin text-muted-foreground inline" />
               ) : isQuoteZone ? (
                 <span className="text-primary italic">Quoted after order</span>
               ) : shippingFeeNaira === 0 ? (

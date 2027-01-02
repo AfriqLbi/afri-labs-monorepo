@@ -47,6 +47,7 @@ export type CartMetaEntry = {
   currency: string | null;
   size: string | null;
   color: string | null;
+  weightGrams?: number;
 };
 
 export function readCartMeta(): Record<string, CartMetaEntry> {
@@ -85,6 +86,7 @@ export function seedCartMeta(
         variant.attributes?.["colour"] ??
         variant.attributes?.["Color"] ??
         null,
+      weightGrams: variant.weightGrams ?? undefined,
     });
   }
 }

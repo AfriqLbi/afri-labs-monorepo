@@ -1291,6 +1291,7 @@ export const adminCatalog = {
     const sizePreorders = (body["sizePreorders"] as Record<string, boolean> | undefined) ?? {};
     const sizeLeadDaysMap =
       (body["sizeLeadDays"] as Record<string, number | null> | undefined) ?? {};
+    const sizeWeightsMap = (body["sizeWeights"] as Record<string, number> | undefined) ?? {};
     const preorderEnabled = body["preorderEnabled"] as boolean | undefined;
     const preorderLeadDays = body["preorderLeadDays"] as number | undefined;
     const baseSku = (body["sku"] as string | undefined) ?? "";
@@ -1315,6 +1316,8 @@ export const adminCatalog = {
         sizeLeadDaysMap[stockKey] ?? (preorderLeadDays !== undefined ? preorderLeadDays : null);
       // Per-size price wins over global price; sizePricesMap values are already in minor units
       const variantPriceMinor = sizePricesMap[stockKey] ?? priceMinor;
+      const variantWeightGrams =
+        sizeWeightsMap[stockKey] != null ? sizeWeightsMap[stockKey] : undefined;
       const variant = await v2AdminCatalogue.createVariant({
         storeProductId,
         storeId,
@@ -1327,6 +1330,7 @@ export const adminCatalog = {
         ...(initialStock > 0 ? { initialStock, countryId } : {}),
         ...(variantPreorderEnabled ? { preorderEnabled: true } : {}),
         ...(variantLeadDays != null ? { preorderLeadDays: variantLeadDays } : {}),
+        ...(variantWeightGrams != null ? { weightGrams: variantWeightGrams } : {}),
       });
       createdVariants.push(variant as Record<string, unknown>);
     }
@@ -1678,43 +1682,83 @@ export type ShippingEstimateResult =
 
 export const shipping = {
   async estimate(dto: {
-    address: { country: string; state?: string };
+    address: { country: string; state?: string; postalCode?: string };
     pickup?: boolean;
     cartId?: string;
+    orderValue?: number;
+    weightGrams?: number;
   }): Promise<ShippingEstimateResult> {
     void dto.cartId;
-    void dto.pickup;
-    // backend-v2 delivery: price the destination through the public
-    // calculate-fee endpoint using the first active delivery method.
+    // Call POST /api/v1/shipping/estimate directly (the canonical v1 endpoint).
     try {
-      const methods = await v2Delivery.listMethods();
-      const record = methods as unknown as Record<string, unknown>[];
-      const method = record.find((m) => m["isActive"] !== false) ?? record[0];
-      if (!method) {
+      const res = await fetch(`${API_V2_BASE}/shipping/estimate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          address: {
+            country: dto.address.country,
+            state: dto.address.state,
+            postalCode: dto.address.postalCode,
+          },
+          pickup: dto.pickup,
+          orderValue: dto.orderValue,
+          weightGrams: dto.weightGrams,
+        }),
+      });
+
+      if (!res.ok) {
         return {
           status: "NO_ZONE",
           message: "Delivery is not configured for this destination yet.",
         };
       }
-      const fee = await v2Delivery.calculateFee({
-        deliveryMethodId: String(method["_id"]),
-        deliveryAddress: { countryCode: dto.address.country },
-        weightGrams: 1500,
-        orderValueMinorUnits: 0,
-      });
-      const feeRecord = fee as Record<string, unknown>;
-      const amountMinor = Number(
-        feeRecord["feeMinorUnits"] ?? feeRecord["deliveryFee"] ?? feeRecord["amount"] ?? 0,
-      );
+
+      const data = (await res.json()) as {
+        type: "CALCULATED" | "QUOTE_REQUIRED" | "PICKUP" | "NO_ZONE";
+        fee?: number;
+        currency?: string;
+        methodId?: string;
+        methodName?: string;
+      };
+
+      if (data.type === "PICKUP") {
+        return {
+          status: "PICKUP",
+          zone: "Pickup",
+          fee: { currency: data.currency ?? "NGN", amount: 0 },
+          source: "pickup",
+          etaDays: null,
+        };
+      }
+
+      if (data.type === "CALCULATED" && data.fee != null) {
+        return {
+          status: "CALCULATED",
+          zone: data.methodName ?? "Delivery",
+          fee: {
+            currency: data.currency ?? "NGN",
+            amount: data.fee,
+          },
+          source: "delivery-method",
+          chargeableWeightGrams: null,
+          etaDays: null,
+          customerNote: null,
+        };
+      }
+
+      if (data.type === "NO_ZONE") {
+        return {
+          status: "NO_ZONE",
+          message: "Delivery is not configured for this destination yet.",
+        };
+      }
+
+      // QUOTE_REQUIRED
       return {
-        status: "CALCULATED",
-        zone: String(method["name"] ?? "Delivery"),
-        fee: {
-          currency: String(feeRecord["currency"] ?? method["currency"] ?? "NGN"),
-          amount: amountMinor,
-        },
-        source: "delivery-method",
-        chargeableWeightGrams: null,
+        status: "QUOTE_REQUIRED",
+        zone: "Quote",
+        message: "A shipping quote is required for this destination.",
+        estimateRange: null,
         etaDays: null,
         customerNote: null,
       };
@@ -1741,6 +1785,8 @@ export type ApiShippingZone = {
   etaMaxDays?: number;
   pickupAvailable: boolean;
   customerNote?: string;
+  /** ISO 4217 currency code for fees returned by this delivery method (e.g. "NGN", "GBP"). */
+  currency?: string;
 };
 
 export type ApiShippingSettings = {
@@ -1784,6 +1830,7 @@ function mapDeliveryMethodToZone(m: Record<string, unknown>): ApiShippingZone {
     pickupAvailable: String(m["type"] ?? "") === "store_pickup",
     estimateRange: undefined,
     customerNote: undefined,
+    currency: m["currency"] ? String(m["currency"]) : undefined,
   };
 }
 
@@ -1801,6 +1848,7 @@ export const adminShipping = {
       estimatedDays: { min: dto.etaMinDays ?? 1, max: dto.etaMaxDays ?? 7 },
       isActive: dto.isActive ?? true,
       freeDeliveryThresholdMinorUnits: dto.freeOverNgn != null ? dto.freeOverNgn * 100 : null,
+      currency: dto.currency,
     });
     return mapDeliveryMethodToZone(created as Record<string, unknown>);
   },
@@ -1812,6 +1860,7 @@ export const adminShipping = {
       name: dto.name,
       isActive: dto.isActive,
       freeDeliveryThresholdMinorUnits: dto.freeOverNgn != null ? dto.freeOverNgn * 100 : null,
+      currency: dto.currency,
     });
     return mapDeliveryMethodToZone(updated as Record<string, unknown>);
   },

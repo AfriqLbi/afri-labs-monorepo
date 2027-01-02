@@ -859,51 +859,20 @@ import { adminShipping, shipping } from "../lib/api.ts";
 
 export function useShippingEstimate(
   address: { country: string; state?: string } | null,
+  weightGrams?: number,
   cartId?: string,
   pickup?: boolean,
 ) {
   void cartId;
   void pickup;
   return useQuery({
-    queryKey: ["shipping-estimate", address],
-    queryFn: async (): Promise<import("../lib/api.ts").ShippingEstimateResult> => {
-      const methods = await v2Delivery.listMethods();
-      const method = methods.find((m) => m["isActive"] !== false) ?? methods[0];
-      if (!method) {
-        return {
-          status: "NO_ZONE",
-          message: "Delivery is not configured for this destination yet.",
-        };
-      }
-      try {
-        const fee = await v2Delivery.calculateFee({
-          deliveryMethodId: String(method["_id"]),
-          deliveryAddress: { countryCode: address?.country },
-          weightGrams: 1500,
-          orderValueMinorUnits: 0,
-        });
-        const record = fee as Record<string, unknown>;
-        const amount = Number(
-          record["feeMinorUnits"] ?? record["deliveryFee"] ?? record["amount"] ?? 0,
-        );
-        return {
-          status: "CALCULATED",
-          zone: String(method["name"] ?? "Delivery"),
-          fee: {
-            currency: String(record["currency"] ?? method["currency"] ?? "NGN"),
-            amount,
-          },
-          source: "delivery-method",
-          chargeableWeightGrams: null,
-          etaDays: null,
-          customerNote: null,
-        };
-      } catch {
-        return {
-          status: "NO_ZONE",
-          message: "Delivery is not configured for this destination yet.",
-        };
-      }
+    queryKey: ["shipping-estimate", address, weightGrams],
+    queryFn: (): Promise<import("../lib/api.ts").ShippingEstimateResult> => {
+      return shipping.estimate({
+        address: { country: address!.country, state: address?.state },
+        weightGrams,
+        pickup,
+      });
     },
     enabled: !!address?.country,
     staleTime: 60_000,
