@@ -46,6 +46,7 @@ import {
 void v2CouponsUnused;
 import {
   readCartMeta,
+  rememberVariants,
   resolveVariantId,
   toApiCategories,
   toApiCustomOrder,
@@ -840,11 +841,14 @@ export const orders = {
     chargeCurrency?: string;
     fxRateSnapshot?: { rate: number; buffer: number };
     pickup?: boolean;
+    /** Estimate-derived delivery marker: "quote_required" | "store_pickup" | method label. */
+    deliveryMethod?: string;
+    /** Estimate-derived fee in the store currency's minor units (NGN kobo). */
+    deliveryFee?: number;
   }) {
     void dto.cartId;
     void dto.chargeCurrency;
     void dto.fxRateSnapshot;
-    void dto.pickup;
     const { storeId, countryId } = scopeIds();
     if (!storeId) {
       throw new ApiError(400, "Store scope is still loading â€” try again.");
@@ -854,6 +858,8 @@ export const orders = {
       .checkout({
         guestEmail: dto.customerEmail,
         couponCode: dto.promoCode,
+        deliveryMethod: dto.deliveryMethod,
+        deliveryFee: dto.deliveryFee,
         deliveryAddress: {
           recipientName: dto.shippingAddress.fullName,
           phone: dto.shippingAddress.phone,
@@ -872,11 +878,21 @@ export const orders = {
           (record["orderId"] as string | undefined) ?? (order["_id"] as string | undefined) ?? "";
         const guestJwt = record["guestJwt"] as string | undefined;
         if (orderId && guestJwt) saveGuestJwt(orderId, guestJwt);
+        // Quote-needed orders persist status pending_payment with the
+        // deliveryMethod "quote_required" marker — surface the legacy
+        // awaiting_shipping_quote label so the confirm page and toast work.
+        const orderDeliveryMethod = String(order["deliveryMethod"] ?? "");
+        const orderQuote = (order["shippingQuote"] ?? null) as Record<string, unknown> | null;
+        const awaitingQuote =
+          orderDeliveryMethod === "quote_required" &&
+          String(orderQuote?.["state"] ?? "") !== "QUOTED";
         return {
           order: {
             _id: orderId,
             orderNumber: String(order["orderNumber"] ?? orderId),
-            status: String(order["status"] ?? "pending_payment"),
+            status: awaitingQuote
+              ? "awaiting_shipping_quote"
+              : String(order["status"] ?? "pending_payment"),
           } as unknown as ApiOrder,
           checkoutUrl: (record["paymentUrl"] as string | undefined) ?? null,
           reference: String(record["reference"] ?? order["orderNumber"] ?? orderId),
@@ -1202,17 +1218,21 @@ export const adminCatalog = {
     page?: number;
     limit?: number;
   }) {
-    void params;
     const storeId = storeIdOrThrow();
-    const items = await v2Catalogue.listAllProducts(storeId, {
+    // Fetch BOTH sides of the catalogue: archived/draft rows live on the
+    // isActive=false side and must stay reachable under their table filters.
+    const common = {
       q: params?.q,
       masterProductId: params?.masterProductId,
-    });
-    const mapped = items.map((item) => toApiProduct(item, []));
+    };
+    const [active, inactive] = await Promise.all([
+      v2Catalogue.listAllProducts(storeId, { ...common, isActive: true }),
+      v2Catalogue.listAllProducts(storeId, { ...common, isActive: false }),
+    ]);
+    const mapped = [...active, ...inactive].map((item) => toApiProduct(item, []));
+    const wanted = params?.status ?? "";
     const filtered =
-      params?.status && params.status !== "all"
-        ? mapped.filter((p) => (params.status === "active" ? p.status === "active" : true))
-        : mapped;
+      wanted && wanted !== "all" ? mapped.filter((p) => p.status === wanted) : mapped;
     return {
       items: filtered,
       total: filtered.length,
@@ -1261,11 +1281,18 @@ export const adminCatalog = {
         category: (body["category"] as string | undefined) ?? undefined,
         categories: (body["categories"] as string[] | undefined) ?? undefined,
         gender: (body["gender"] as string | undefined) ?? undefined,
+        tags: (body["tags"] as string[] | undefined) ?? undefined,
         stockMode:
           (body["stockMode"] as "ready_stock" | "made_to_order" | "hybrid" | undefined) ??
           "ready_stock",
       });
       masterProductId = String((master as Record<string, unknown>)["_id"] ?? "");
+    } else if (Array.isArray(body["tags"])) {
+      // Attach-mode creation still persists tags — they live on the master
+      // template, so patch the selected master instead of dropping them.
+      await v2AdminCatalogue.updateMasterProduct(masterProductId as string, {
+        tags: body["tags"] as string[],
+      });
     }
 
     // ── Step 2: StoreProduct ────────────────────────────────────────────
@@ -1276,7 +1303,8 @@ export const adminCatalog = {
       name: String(body["title"] ?? body["name"] ?? ""),
       description: (body["description"] as string | undefined) ?? undefined,
       images: (body["images"] as string[] | undefined) ?? undefined,
-      isActive: body["status"] !== "draft",
+      isActive: body["status"] !== "draft" && body["status"] !== "archived",
+      metadata: { status: String(body["status"] ?? "active") },
     });
     const storeProduct = created as Record<string, unknown>;
     const storeProductId = String(storeProduct["_id"] ?? "");
@@ -1349,8 +1377,10 @@ export const adminCatalog = {
           slug: (storeProduct["slug"] as string | null) ?? null,
           images: (storeProduct["images"] as string[]) ?? [],
           imageUrls: (storeProduct["imageUrls"] as string[]) ?? [],
-          isActive: true,
+          isActive: body["status"] !== "draft" && body["status"] !== "archived",
           position: Number(storeProduct["position"] ?? 0),
+          metadata: { status: String(body["status"] ?? "active") },
+          tags: (body["tags"] as string[] | undefined) ?? [],
           fromPriceMinorUnits: priceMinor ?? null,
           currency: priceMinor != null ? "NGN" : null,
           totalAvailableStock: Object.values(sizeStocks).reduce((s, v) => s + v, 0),
@@ -1362,33 +1392,95 @@ export const adminCatalog = {
   },
   async updateProduct(id: string, dto: unknown) {
     const body = (dto ?? {}) as Record<string, unknown>;
+    const record = (await v2AdminCatalogue.getStoreProduct(id)) as Record<string, unknown>;
+    const status = body["status"] as string | undefined;
+    const existingMetadata = (record["metadata"] as Record<string, unknown> | undefined) ?? {};
+
+    // Store-owned fields — metadata is merged so partial patches never wipe
+    // unrelated keys, and status persists both as isActive and as a marker the
+    // listings read back ('archived' stays visible under its own filter).
     await v2AdminCatalogue.updateStoreProduct(id, {
-      name: (body["title"] as string | undefined) ?? (body["name"] as string | undefined),
+      name:
+        (body["title"] as string | undefined) ?? (body["name"] as string | undefined) ?? undefined,
       description: (body["description"] as string | undefined) ?? undefined,
       images: (body["images"] as string[] | undefined) ?? undefined,
-      isActive: body["status"] === undefined ? undefined : body["status"] !== "draft",
+      ...(status !== undefined ? { isActive: status !== "draft" && status !== "archived" } : {}),
+      metadata: {
+        ...existingMetadata,
+        ...(status !== undefined ? { status: String(status) } : {}),
+      },
     });
+
+    // Master-owned fields (name/description/categories/gender/stockMode/tags)
+    // round-trip through PATCH /master-products/:id on the parent template.
+    const masterDto: Record<string, unknown> = {};
+    const masterName =
+      (body["title"] as string | undefined) ?? (body["name"] as string | undefined);
+    if (masterName) masterDto["name"] = masterName;
+    const description = body["description"] as string | undefined;
+    if (description !== undefined) masterDto["description"] = description;
+    const categories = body["categories"] as string[] | undefined;
+    if (categories !== undefined) masterDto["categories"] = categories;
+    const gender = body["gender"] as string | undefined;
+    if (gender !== undefined) masterDto["gender"] = gender;
+    const stockMode = body["stockMode"] as string | undefined;
+    if (stockMode !== undefined) masterDto["stockMode"] = stockMode;
+    const tags = body["tags"] as string[] | undefined;
+    if (tags !== undefined) masterDto["tags"] = tags;
+    const masterProductId = String(record["masterProductId"] ?? "");
+    if (masterProductId && Object.keys(masterDto).length > 0) {
+      await v2AdminCatalogue.updateMasterProduct(masterProductId, masterDto);
+    }
+
     const rows = await this.listProducts();
     return rows.items.find((p) => p._id === id) ?? ({ _id: id } as ApiProduct);
   },
   async deleteProduct(id: string) {
-    await v2AdminCatalogue.deleteStoreProduct(id);
+    // backend-v2 answers DELETE /products/:id with 405 (the catalogue is
+    // append-only), so the admin table's "archive" action maps onto a status
+    // patch instead of a destructive call.
+    await this.updateProduct(id, { status: "archived" });
   },
   async toggleTag(id: string, tag: string) {
-    void tag;
-    await v2AdminCatalogue.updateStoreProduct(id, {});
+    const record = (await v2AdminCatalogue.getStoreProduct(id)) as Record<string, unknown>;
+    const masterProductId = String(record["masterProductId"] ?? "");
+    if (!masterProductId) {
+      throw new ApiError(404, "Product has no master template to store tags on.");
+    }
+    const master = (await v2AdminCatalogue.getMasterProduct(masterProductId)) as Record<
+      string,
+      unknown
+    >;
+    const current = Array.isArray(master["tags"]) ? (master["tags"] as unknown[]).map(String) : [];
+    const next = current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag];
+    await v2AdminCatalogue.updateMasterProduct(masterProductId, { tags: next });
     const rows = await this.listProducts();
     return rows.items.find((p) => p._id === id) ?? ({ _id: id } as ApiProduct);
   },
   async setStock(dto: { productId: string; stock: number }) {
-    // backend-v2 keeps append-only stock movements per variant; the legacy
-    // setter maps onto a receive movement for the cached variant.
+    // backend-v2 keeps an append-only stock ledger per variant; the legacy
+    // absolute setter maps onto an inbound receive movement sized by the
+    // DELTA from the variant's current available stock — never the target
+    // itself, and never with the product id standing in for a variant id.
     const storeId = storeIdOrThrow();
-    const { cachedVariantId } = await import("./api-adapters.ts");
-    const variantId = cachedVariantId(storeId, dto.productId) ?? dto.productId;
+    const variants = await v2Catalogue.listVariants(storeId, dto.productId).catch(() => []);
+    if (variants.length > 0) rememberVariants(dto.productId, variants);
+    const variantId = await resolveVariantId(storeId, dto.productId);
+    if (!variantId) {
+      throw new ApiError(404, "No variant found for this product.");
+    }
+    const current = variants.find((v) => v._id === variantId)?.availableStock ?? 0;
+    const delta = dto.stock - (current ?? 0);
+    if (delta === 0) return;
+    if (delta < 0) {
+      throw new ApiError(
+        501,
+        "backend-v2 stock ledger only supports inbound receipts — record a damage/loss movement instead",
+      );
+    }
     await v2Inventory.receiveStock(storeId, {
       variantId,
-      qty: dto.stock,
+      qty: delta,
       reference: "admin-set-stock",
       referenceId: dto.productId,
     });
@@ -1678,7 +1770,14 @@ export type ShippingEstimateResult =
       source: "pickup";
       etaDays: [number, number] | null;
     }
-  | { status: "NO_ZONE"; message: string };
+  | { status: "NO_ZONE"; message: string }
+  /**
+   * The estimate could not be obtained or trusted: network failure, non-2xx
+   * HTTP, or a malformed CALCULATED reply. Kept distinct from NO_ZONE so the
+   * checkout can offer a retry instead of the "destination not configured"
+   * dead end.
+   */
+  | { status: "UNAVAILABLE"; message: string };
 
 export const shipping = {
   async estimate(dto: {
@@ -1692,9 +1791,9 @@ export const shipping = {
     // cartId lets the backend resolve the cart weight from variant records —
     // authoritative over the client-side cart metadata — and orderValue is the
     // subtotal in minor units so free-delivery thresholds can apply.
-    const transportFailure: ShippingEstimateResult = {
-      status: "NO_ZONE",
-      message: "We couldn't estimate delivery just now — please try again.",
+    const unavailable: ShippingEstimateResult = {
+      status: "UNAVAILABLE",
+      message: "We couldn't reach shipping rates just now — please try again.",
     };
     try {
       const res = await fetch(`${API_V2_BASE}/shipping/estimate`, {
@@ -1714,7 +1813,7 @@ export const shipping = {
       });
 
       if (!res.ok) {
-        return transportFailure;
+        return unavailable;
       }
 
       const data = (await res.json()) as {
@@ -1761,20 +1860,25 @@ export const shipping = {
       }
 
       if (data.type === "CALCULATED") {
-        return transportFailure;
+        return unavailable;
       }
 
       // QUOTE_REQUIRED
-      return {
-        status: "QUOTE_REQUIRED",
-        zone: "Quote",
-        message: "A shipping quote is required for this destination.",
-        estimateRange: null,
-        etaDays: null,
-        customerNote: null,
-      };
+      if (data.type === "QUOTE_REQUIRED") {
+        return {
+          status: "QUOTE_REQUIRED",
+          zone: "Quote",
+          message: "A shipping quote is required for this destination.",
+          estimateRange: null,
+          etaDays: null,
+          customerNote: null,
+        };
+      }
+
+      // Unknown shape — treat as retryable, never as "not configured".
+      return unavailable;
     } catch {
-      return transportFailure;
+      return unavailable;
     }
   },
 };
@@ -1798,6 +1902,10 @@ export type ApiShippingZone = {
   customerNote?: string;
   /** ISO 4217 currency code for fees returned by this delivery method (e.g. "NGN", "GBP"). */
   currency?: string;
+  /** Carrier fulfilling this delivery method (backend DeliveryMethod.carrier). */
+  carrier?: string | null;
+  /** Backend DeliveryMethod.type as delivered to the zone row (own_rider | courier | store_pickup | international). */
+  type?: string;
 };
 
 export type ApiShippingSettings = {
@@ -1806,7 +1914,6 @@ export type ApiShippingSettings = {
   adminAlertEmails: string;
   quoteAmountCapNgn: number;
 };
-
 export type ApiShippingQuote = {
   requestedAt?: string;
   quotedAt?: string;
@@ -1834,7 +1941,7 @@ function mapDeliveryMethodToZone(m: Record<string, unknown>): ApiShippingZone {
     flatFeeNgn: undefined,
     freeOverNgn:
       m["freeDeliveryThresholdMinorUnits"] != null
-        ? Number(m["freeDeliveryThresholdMinorUnits"]) / 100
+        ? Number(m["freeDeliveryThresholdMinorUnits"])
         : undefined,
     etaMinDays: Number(estimatedDays["min"] ?? 0) || undefined,
     etaMaxDays: Number(estimatedDays["max"] ?? 0) || undefined,
@@ -1842,6 +1949,8 @@ function mapDeliveryMethodToZone(m: Record<string, unknown>): ApiShippingZone {
     estimateRange: undefined,
     customerNote: undefined,
     currency: m["currency"] ? String(m["currency"]) : undefined,
+    carrier: (m["carrier"] as string | null | undefined) ?? null,
+    type: String(m["type"] ?? "") || undefined,
   };
 }
 
@@ -1855,10 +1964,11 @@ export const adminShipping = {
       companyId: v2GetCompanyId() ?? "",
       countryId: "",
       name: dto.name,
-      type: dto.pickupAvailable ? "store_pickup" : "own_rider",
+      type: dto.type ?? (dto.pickupAvailable ? "store_pickup" : "own_rider"),
+      carrier: dto.carrier ?? null,
       estimatedDays: { min: dto.etaMinDays ?? 1, max: dto.etaMaxDays ?? 7 },
       isActive: dto.isActive ?? true,
-      freeDeliveryThresholdMinorUnits: dto.freeOverNgn != null ? dto.freeOverNgn * 100 : null,
+      freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
       currency: dto.currency,
     });
     return mapDeliveryMethodToZone(created as Record<string, unknown>);
@@ -1867,12 +1977,27 @@ export const adminShipping = {
     id: string,
     dto: Partial<Omit<ApiShippingZone, "_id">>,
   ): Promise<ApiShippingZone> {
-    const updated = await v2Delivery.updateMethod(id, {
+    // Every editable field round-trips: ETA/type/carrier edits used to be
+    // dropped here, so a saved zone silently reverted to its stored values.
+    const payload: Record<string, unknown> = {
       name: dto.name,
       isActive: dto.isActive,
-      freeDeliveryThresholdMinorUnits: dto.freeOverNgn != null ? dto.freeOverNgn * 100 : null,
+      freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
       currency: dto.currency,
-    });
+    };
+    if (dto.type !== undefined) {
+      payload["type"] = dto.type;
+    } else if (dto.pickupAvailable !== undefined) {
+      payload["type"] = dto.pickupAvailable ? "store_pickup" : "own_rider";
+    }
+    if (dto.carrier !== undefined) payload["carrier"] = dto.carrier ?? null;
+    if (dto.etaMinDays != null || dto.etaMaxDays != null) {
+      payload["estimatedDays"] = {
+        min: dto.etaMinDays ?? 1,
+        max: dto.etaMaxDays ?? dto.etaMinDays ?? 7,
+      };
+    }
+    const updated = await v2Delivery.updateMethod(id, payload);
     return mapDeliveryMethodToZone(updated as Record<string, unknown>);
   },
   async deleteZone(id: string): Promise<void> {
@@ -1880,8 +2005,20 @@ export const adminShipping = {
     await v2Delivery.updateMethod(id, { isActive: false });
   },
   async listQuotes(): Promise<ApiOrder[]> {
-    // backend-v2 has no manual shipping-quote queue.
-    return [];
+    // Real queue: quote-needed orders are pending_payment Orders persisted
+    // with deliveryMethod "quote_required" and shippingQuote.state REQUESTED
+    // (or QUOTED, still awaiting payment). Listing stays order-based — no
+    // dedicated quote collection exists.
+    const docs = await v2Orders
+      .list({ status: "pending_payment", limit: 100 })
+      .catch(rethrowLegacy);
+    return docs
+      .filter(
+        (doc) =>
+          String((doc as unknown as Record<string, unknown>)["deliveryMethod"] ?? "") ===
+          "quote_required",
+      )
+      .map((doc) => toApiOrder(doc as never));
   },
   async submitQuote(
     orderId: string,
@@ -1894,12 +2031,19 @@ export const adminShipping = {
       validDays?: number;
     },
   ): Promise<ApiOrder> {
-    void orderId;
-    void dto;
-    throw new ApiError(
-      501,
-      "backend-v2 prices delivery through delivery methods, not manual quotes.",
-    );
+    // PATCH /orders/:id/shipping-quote takes minor units; the admin form
+    // collects the fee in major units of the order currency.
+    const updated = await v2Orders
+      .submitShippingQuote(orderId, {
+        amount: Math.round(dto.amount * 100),
+        currency: dto.currency,
+        carrier: dto.carrier ?? null,
+        etaDays: dto.etaDays,
+        note: dto.note ?? null,
+        validDays: dto.validDays,
+      })
+      .catch(rethrowLegacy);
+    return toApiOrder(updated as never);
   },
   async overrideFee(orderId: string, dto: { amount: number; reason: string }): Promise<ApiOrder> {
     void orderId;
@@ -1915,13 +2059,50 @@ export const adminShipping = {
     throw new ApiError(501, "backend-v2 has no shipping-adjustment endpoint.");
   },
   async getSettings(): Promise<ApiShippingSettings> {
-    return { quoteSlaHours: 24, quoteValidDays: 7, adminAlertEmails: "", quoteAmountCapNgn: 0 };
+    // backend-v2 has no dedicated shipping-settings endpoint; the Store
+    // document already carries a free-form `settings` object exposed via
+    // GET/PATCH /stores/:id, so quote settings persist per scoped store.
+    const storeId = storeIdOrThrow();
+    const store = await v2Organisation.getStore(storeId).catch(rethrowLegacy);
+    return settingsFromStoreDoc(store);
   },
   async updateSettings(dto: Partial<ApiShippingSettings>): Promise<ApiShippingSettings> {
-    void dto;
-    return { quoteSlaHours: 24, quoteValidDays: 7, adminAlertEmails: "", quoteAmountCapNgn: 0 };
+    const storeId = storeIdOrThrow();
+    const store = await v2Organisation.getStore(storeId).catch(rethrowLegacy);
+    const existing = storeSettingsRecord(store);
+    // PATCH /stores/:id $sets the whole `settings` object — merge so sibling
+    // store settings keys always survive a quote-settings save.
+    const merged: Record<string, unknown> = { ...existing };
+    if (dto.quoteSlaHours !== undefined) merged["quoteSlaHours"] = dto.quoteSlaHours;
+    if (dto.quoteValidDays !== undefined) merged["quoteValidDays"] = dto.quoteValidDays;
+    if (dto.adminAlertEmails !== undefined) merged["adminAlertEmails"] = dto.adminAlertEmails;
+    if (dto.quoteAmountCapNgn !== undefined)
+      merged["quoteAmountCapMinorUnits"] = dto.quoteAmountCapNgn;
+    const updated = await v2Organisation
+      .updateStore(storeId, { settings: merged })
+      .catch(rethrowLegacy);
+    return settingsFromStoreDoc(updated);
   },
 };
+
+/** Read a backend-v2 Store doc's raw `settings` object. */
+function storeSettingsRecord(doc: unknown): Record<string, unknown> {
+  const record = (doc ?? {}) as Record<string, unknown>;
+  const settings = record["settings"];
+  return settings && typeof settings === "object" ? (settings as Record<string, unknown>) : {};
+}
+
+/** Map persisted Store.settings quote keys onto the Settings-tab shape. */
+function settingsFromStoreDoc(doc: unknown): ApiShippingSettings {
+  const settings = storeSettingsRecord(doc);
+  const capMinor = settings["quoteAmountCapMinorUnits"];
+  return {
+    quoteSlaHours: Number(settings["quoteSlaHours"] ?? 24) || 24,
+    quoteValidDays: Number(settings["quoteValidDays"] ?? 7) || 7,
+    adminAlertEmails: String(settings["adminAlertEmails"] ?? ""),
+    quoteAmountCapNgn: capMinor != null ? Number(capMinor) : 0,
+  };
+}
 
 // â”€â”€ Admin: Currency Config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -2166,6 +2347,8 @@ export type ApiStore = {
   phone?: string;
   email?: string;
   status: "active" | "paused" | "archived";
+  /** Free-form store settings object (quote SLA/validity/alert keys live here). */
+  settings?: Record<string, unknown>;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -2187,6 +2370,10 @@ function mapStoreDoc(doc: unknown): ApiStore {
     phone: (record["phone"] as string | undefined) ?? undefined,
     email: (record["notificationEmail"] as string | undefined) ?? undefined,
     status: String(record["status"] ?? "active") as ApiStore["status"],
+    settings:
+      record["settings"] && typeof record["settings"] === "object"
+        ? (record["settings"] as Record<string, unknown>)
+        : {},
     createdAt: record["createdAt"] as string | undefined,
     updatedAt: record["updatedAt"] as string | undefined,
   };
@@ -2218,7 +2405,7 @@ export const adminStores = {
     if (companyId) payload["companyId"] = companyId;
     return v2Organisation.createStore(payload).then(mapStoreDoc).catch(rethrowLegacy);
   },
-  update(id: string, dto: Partial<Omit<ApiStore, "_id" | "createdAt" | "updatedAt">>) {
+  async update(id: string, dto: Partial<Omit<ApiStore, "_id" | "createdAt" | "updatedAt">>) {
     const payload: Record<string, unknown> = {};
     const dtoAny = dto as unknown as Record<string, unknown>;
     if (dtoAny["name"] !== undefined) payload["name"] = dtoAny["name"];
@@ -2231,6 +2418,13 @@ export const adminStores = {
       payload["notificationEmail"] = dtoAny["notificationEmail"];
     else if (dtoAny["email"] !== undefined) payload["notificationEmail"] = dtoAny["email"];
     if (dtoAny["phone"] !== undefined) payload["phone"] = dtoAny["phone"];
+    // Store.settings is $set as a whole object — merge over the persisted
+    // settings so partial store updates never wipe sibling keys.
+    if (dtoAny["settings"] !== undefined) {
+      const current = await v2Organisation.getStore(id).catch(() => null);
+      const existing = current && typeof current === "object" ? storeSettingsRecord(current) : {};
+      payload["settings"] = { ...existing, ...(dtoAny["settings"] as Record<string, unknown>) };
+    }
     return v2Organisation.updateStore(id, payload).then(mapStoreDoc).catch(rethrowLegacy);
   },
 };

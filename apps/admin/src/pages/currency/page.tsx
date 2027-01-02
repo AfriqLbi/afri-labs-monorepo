@@ -10,6 +10,7 @@ import {
   useAdminUpdateCurrencyConfig,
 } from "@labi/shared/hooks/use-api.ts";
 import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
+import { AdminCheckbox } from "@labi/shared/components/admin/AdminToggle.tsx";
 import { toast } from "sonner";
 
 const ALL_CURRENCIES = ["NGN", "USD", "GBP", "EUR", "GHS", "KES", "ZAR"] as const;
@@ -139,24 +140,17 @@ export default function AdminCurrencyPage() {
                         : "border-border text-muted-foreground hover:border-foreground/40"
                     } ${isBase ? "opacity-60 pointer-events-none" : ""}`}
                   >
-                    <div
-                      className={`w-4 h-4 border flex items-center justify-center shrink-0 ${active ? "border-primary" : "border-muted-foreground"}`}
-                    >
-                      {active && <div className="w-2 h-2 bg-primary" />}
-                    </div>
+                    <AdminCheckbox
+                      checked={active}
+                      onCheckedChange={() => !isBase && toggleCurrency(code)}
+                      name={`Enable ${code}`}
+                    />
                     <span className="text-xs" style={{ fontFamily: "'Montserrat', sans-serif" }}>
                       {code}
                       {isBase && (
                         <span className="text-[9px] text-muted-foreground ml-1">(base)</span>
                       )}
                     </span>
-                    <input
-                      type="checkbox"
-                      className="sr-only"
-                      checked={active}
-                      onChange={() => !isBase && toggleCurrency(code)}
-                      aria-label={`Enable ${code}`}
-                    />
                   </label>
                 );
               })}

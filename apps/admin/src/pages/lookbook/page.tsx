@@ -31,6 +31,7 @@ import {
   TableHead,
   TableCell,
 } from "@labi/shared/components/ui/table.tsx";
+import { AdminSwitch } from "@labi/shared/components/admin/AdminToggle.tsx";
 
 // ── Form state ─────────────────────────────────────────────────────────────────
 
@@ -311,36 +312,13 @@ function LookbookItemModal({
               </div>
 
               {/* Published toggle */}
-              <div className="flex items-center justify-between py-3 border-t border-border">
-                <div>
-                  <p
-                    className="text-xs text-foreground"
-                    style={{ fontFamily: "'Montserrat', sans-serif" }}
-                  >
-                    Published
-                  </p>
-                  <p
-                    className="text-[10px] text-muted-foreground mt-0.5"
-                    style={{ fontFamily: "'Montserrat', sans-serif" }}
-                  >
-                    Visible to customers on the storefront
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => set("published", !form.published)}
-                  className={`w-11 h-6 rounded-full transition-colors cursor-pointer relative ${
-                    form.published ? "bg-primary" : "bg-muted border border-border"
-                  }`}
-                  aria-label={form.published ? "Published" : "Draft"}
-                >
-                  <span
-                    className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                      form.published ? "translate-x-5" : "translate-x-0.5"
-                    }`}
-                  />
-                </button>
-              </div>
+              <AdminSwitch
+                checked={form.published}
+                onCheckedChange={(v) => set("published", v)}
+                label="Published"
+                hint="Visible to customers on the storefront"
+                className="py-3 border-t border-border"
+              />
             </form>
 
             {/* Footer */}

@@ -917,6 +917,8 @@ export function useAdminShippingZones() {
             estimateRange: undefined as { minNgn: number; maxNgn: number } | undefined,
             customerNote: undefined as string | undefined,
             currency: String(m["currency"] ?? "NGN"),
+            carrier: (m["carrier"] as string | null | undefined) ?? null,
+            type: String(m["type"] ?? "") || undefined,
           }));
         }),
     staleTime: 5 * 60_000,
@@ -927,7 +929,7 @@ export function useAdminShippingZones() {
 export function useAdminShippingQuotes() {
   return useQuery({
     queryKey: ["admin-shipping-quotes"],
-    queryFn: (): Promise<import("../lib/api.ts").ApiOrder[]> => Promise.resolve([]),
+    queryFn: (): Promise<import("../lib/api.ts").ApiOrder[]> => adminShipping.listQuotes(),
     staleTime: 15_000,
     refetchInterval: 60_000,
     meta: { persist: false },
@@ -938,12 +940,7 @@ export function useAdminShippingSettings() {
   return useQuery({
     queryKey: ["admin-shipping-settings"],
     queryFn: (): Promise<import("../lib/api.ts").ApiShippingSettings> =>
-      Promise.resolve({
-        quoteSlaHours: 24,
-        quoteValidDays: 7,
-        adminAlertEmails: "",
-        quoteAmountCapNgn: 0,
-      }),
+      adminShipping.getSettings(),
     staleTime: 5 * 60_000,
     gcTime: 24 * 60 * 60_000,
   });
@@ -958,7 +955,8 @@ export function useAdminCreateShippingZone() {
           countryId: "",
           companyId: "",
           name: dto.name,
-          type: dto.pickupAvailable ? "store_pickup" : "own_rider",
+          type: dto.type ?? (dto.pickupAvailable ? "store_pickup" : "own_rider"),
+          carrier: dto.carrier ?? null,
           estimatedDays: {
             min: dto.etaMinDays ?? 1,
             max: dto.etaMaxDays ?? 7,
@@ -985,14 +983,29 @@ export function useAdminUpdateShippingZone() {
       id: string;
       dto: Parameters<typeof adminShipping.updateZone>[1];
     }) =>
-      import("../lib/api-v2.ts").then(({ delivery }) =>
-        delivery.updateMethod(id, {
+      import("../lib/api-v2.ts").then(({ delivery }) => {
+        // ETA/type/carrier edits must survive the round trip — the backend
+        // UpdateDeliveryMethodDto already validates all three fields.
+        const payload: Record<string, unknown> = {
           name: dto.name,
           isActive: dto.isActive,
           freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
           currency: dto.currency,
-        }),
-      ),
+        };
+        if (dto.type !== undefined) {
+          payload["type"] = dto.type;
+        } else if (dto.pickupAvailable !== undefined) {
+          payload["type"] = dto.pickupAvailable ? "store_pickup" : "own_rider";
+        }
+        if (dto.carrier !== undefined) payload["carrier"] = dto.carrier ?? null;
+        if (dto.etaMinDays != null || dto.etaMaxDays != null) {
+          payload["estimatedDays"] = {
+            min: dto.etaMinDays ?? 1,
+            max: dto.etaMaxDays ?? dto.etaMinDays ?? 7,
+          };
+        }
+        return delivery.updateMethod(id, payload);
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-shipping-zones"] });
       qc.invalidateQueries({ queryKey: ["v2-delivery-methods"] });
@@ -1018,9 +1031,14 @@ export function useAdminDeleteShippingZone() {
 export function useAdminSubmitShippingQuote() {
   const qc = useQueryClient();
   return useMutation({
-    // v2 has no manual quote submission endpoint
-    mutationFn: (_: { orderId: string; dto: Parameters<typeof adminShipping.submitQuote>[1] }) =>
-      Promise.resolve({} as import("../lib/api.ts").ApiOrder),
+    // PATCH /orders/:id/shipping-quote stamps fee/total + quote state QUOTED.
+    mutationFn: ({
+      orderId,
+      dto,
+    }: {
+      orderId: string;
+      dto: Parameters<typeof adminShipping.submitQuote>[1];
+    }) => adminShipping.submitQuote(orderId, dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-shipping-quotes"] });
       qc.invalidateQueries({ queryKey: ["admin-orders"] });
@@ -1051,8 +1069,8 @@ export function useAdminCreateShippingAdjustment() {
 export function useAdminUpdateShippingSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (_dto: Parameters<typeof adminShipping.updateSettings>[0]) =>
-      Promise.resolve({} as import("../lib/api.ts").ApiShippingSettings),
+    mutationFn: (dto: Parameters<typeof adminShipping.updateSettings>[0]) =>
+      adminShipping.updateSettings(dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-shipping-settings"] }),
   });
 }

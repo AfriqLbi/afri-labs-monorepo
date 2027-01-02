@@ -32,6 +32,7 @@ import type { ApiProduct } from "@labi/shared/lib/api.ts";
 import type { MasterProductView } from "@labi/shared/lib/api-v2.ts";
 import { useStoreScope } from "@labi/shared/hooks/use-api-v2.ts";
 import { Skeleton } from "@labi/shared/components/ui/skeleton.tsx";
+import { AdminCheckbox } from "@labi/shared/components/admin/AdminToggle.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
@@ -57,6 +58,8 @@ function emptyForm() {
     description: "",
     images: [] as string[],
     status: "active" as (typeof STATUSES)[number],
+    tags: [] as string[],
+    _tagInput: "",
     // Step 3 — variants
     sku: "",
     sizes: "",
@@ -71,10 +74,16 @@ function emptyForm() {
 }
 
 function productToForm(p: ApiProduct) {
+  // ApiProduct.categories can carry either plain strings or the adapter's
+  // { id, name, slug } objects — normalise both into chip-friendly strings.
+  const rawCategories = (p as unknown as { categories?: unknown[] }).categories;
+  const categories = (Array.isArray(rawCategories) ? rawCategories : []).map((c) =>
+    typeof c === "string" ? c : String((c as { name?: string }).name ?? ""),
+  );
   return {
     masterName: p.title,
     masterDescription: p.description ?? "",
-    categories: (p as unknown as { categories?: string[] }).categories ?? [],
+    categories,
     _categoryInput: "",
     gender: (p as unknown as { gender?: string }).gender ?? "",
     stockMode: "ready_stock" as const,
@@ -82,6 +91,8 @@ function productToForm(p: ApiProduct) {
     description: p.description ?? "",
     images: p.images.length ? [...p.images] : [],
     status: p.status as (typeof STATUSES)[number],
+    tags: Array.isArray(p.tags) ? [...p.tags] : [],
+    _tagInput: "",
     sku: p.sku ?? "",
     sizes: (p.sizes ?? []).join(", "),
     price: String(p.price || ""),
@@ -276,6 +287,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
       description: form.description.trim() || undefined,
       images: form.images,
       status: form.status,
+      tags: form.tags,
       price,
     };
 
@@ -785,6 +797,65 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                   />
                 </Field>
 
+                {/* Tags — master-owned; persists on create and edit */}
+                <Field label="Tags" hint="Shared with the master product — Enter/comma to add">
+                  {/* Tag input — holds only the current in-progress word */}
+                  <input
+                    value={form._tagInput ?? ""}
+                    onChange={(e) => set("_tagInput", e.target.value)}
+                    onKeyDown={(e) => {
+                      const raw = (form._tagInput ?? "").trim();
+                      if ((e.key === "Enter" || e.key === ",") && raw) {
+                        e.preventDefault();
+                        if (!form.tags.includes(raw)) {
+                          set("tags", [...form.tags, raw]);
+                        }
+                        set("_tagInput", "");
+                      } else if (e.key === "Backspace" && !form._tagInput && form.tags.length > 0) {
+                        set("tags", form.tags.slice(0, -1));
+                      }
+                    }}
+                    onBlur={() => {
+                      const raw = (form._tagInput ?? "").trim();
+                      if (raw && !form.tags.includes(raw)) {
+                        set("tags", [...form.tags, raw]);
+                        set("_tagInput", "");
+                      }
+                    }}
+                    placeholder={
+                      form.tags.length === 0 ? "new-arrival, ankara, editorial" : "Add another…"
+                    }
+                    className="checkout-input"
+                  />
+
+                  {/* Chips */}
+                  {form.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {form.tags.map((tag, i) => (
+                        <span
+                          key={i}
+                          className="inline-flex items-center gap-1 bg-primary/10 text-primary text-[10px] tracking-[0.1em] uppercase px-2 py-0.5"
+                          style={FONT_SANS}
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              set(
+                                "tags",
+                                form.tags.filter((_, idx) => idx !== i),
+                              )
+                            }
+                            className="hover:text-destructive cursor-pointer leading-none"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </Field>
+
                 {/* Images */}
                 <Field label="Images" hint="First image is the cover — hover to reorder or replace">
                   {form.images.length > 0 && (
@@ -1030,28 +1101,19 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                                       className="checkout-input w-20"
                                     />
                                   </div>
-                                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                                    <input
-                                      type="checkbox"
-                                      checked={preorderOn}
-                                      onChange={(e) =>
-                                        setForm((f) => ({
-                                          ...f,
-                                          sizePreorders: {
-                                            ...f.sizePreorders,
-                                            [key]: e.target.checked,
-                                          },
-                                        }))
-                                      }
-                                      className="accent-primary"
-                                    />
-                                    <span
-                                      className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
-                                      style={FONT_SANS}
-                                    >
-                                      Allow preorder
-                                    </span>
-                                  </label>
+                                  <AdminCheckbox
+                                    checked={preorderOn}
+                                    onCheckedChange={(v) =>
+                                      setForm((f) => ({
+                                        ...f,
+                                        sizePreorders: {
+                                          ...f.sizePreorders,
+                                          [key]: v,
+                                        },
+                                      }))
+                                    }
+                                    label="Allow preorder"
+                                  />
                                 </div>
                                 {preorderOn && (
                                   <div className="flex items-center gap-2 pl-0 sm:pl-16">
@@ -1182,28 +1244,19 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                                     className="checkout-input w-20"
                                   />
                                 </div>
-                                <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                                  <input
-                                    type="checkbox"
-                                    checked={preorderOn}
-                                    onChange={(e) =>
-                                      setVariantPreorders((prev) => ({
-                                        ...prev,
-                                        [v._id]: {
-                                          ...current,
-                                          preorderEnabled: e.target.checked,
-                                        },
-                                      }))
-                                    }
-                                    className="accent-primary"
-                                  />
-                                  <span
-                                    className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
-                                    style={FONT_SANS}
-                                  >
-                                    Allow preorder
-                                  </span>
-                                </label>
+                                <AdminCheckbox
+                                  checked={preorderOn}
+                                  onCheckedChange={(next) =>
+                                    setVariantPreorders((prev) => ({
+                                      ...prev,
+                                      [v._id]: {
+                                        ...current,
+                                        preorderEnabled: next,
+                                      },
+                                    }))
+                                  }
+                                  label="Allow preorder"
+                                />
                               </div>
                               {preorderOn && (
                                 <div className="flex items-center gap-2 pl-0 sm:pl-16">

@@ -3,7 +3,7 @@
  * List, create, and edit countries via GET/POST/PATCH /admin/countries.
  */
 import { useState } from "react";
-import { Plus, Pencil, Globe, ChevronDown, AlertTriangle, Check } from "lucide-react";
+import { Plus, Pencil, Globe, ChevronDown, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import {
@@ -21,6 +21,7 @@ import {
   TableHead,
   TableCell,
 } from "@labi/shared/components/ui/table.tsx";
+import { AdminSwitch, AdminCheckbox } from "@labi/shared/components/admin/AdminToggle.tsx";
 
 const FONT_SANS = { fontFamily: "'Montserrat', sans-serif" } as const;
 const FONT_SERIF = { fontFamily: "'Cormorant Garamond', serif" } as const;
@@ -422,33 +423,13 @@ export default function AdminOrganisationCountriesPage() {
                         hint: "Ask for marketing opt-in during checkout",
                       },
                     ].map(({ key, label, hint }) => (
-                      <div key={key} className="flex items-center justify-between gap-4">
-                        <div>
-                          <p className="text-xs text-foreground" style={FONT_SANS}>
-                            {label}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground mt-0.5" style={FONT_SANS}>
-                            {hint}
-                          </p>
-                        </div>
-                        {/* Toggle: thumb LEFT = off, thumb RIGHT = on */}
-                        <button
-                          type="button"
-                          onClick={() => setForm((p) => ({ ...p, [key]: !p[key] }))}
-                          className={`w-11 h-6 rounded-full transition-colors cursor-pointer relative shrink-0 ${
-                            form[key] ? "bg-primary" : "bg-muted border border-border"
-                          }`}
-                          aria-label={label}
-                          aria-checked={form[key]}
-                          role="switch"
-                        >
-                          <span
-                            className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${
-                              form[key] ? "translate-x-[22px]" : "translate-x-0.5"
-                            }`}
-                          />
-                        </button>
-                      </div>
+                      <AdminSwitch
+                        key={key}
+                        checked={form[key]}
+                        onCheckedChange={(v) => setForm((p) => ({ ...p, [key]: v }))}
+                        label={label}
+                        hint={hint}
+                      />
                     ))}
 
                     <div>
@@ -526,43 +507,21 @@ export default function AdminOrganisationCountriesPage() {
                       </label>
                       <div className="flex flex-wrap gap-x-5 gap-y-2.5">
                         {KNOWN_FEATURE_FLAGS.map((key) => (
-                          <div
+                          <AdminCheckbox
                             key={key}
-                            className="flex items-center gap-2 cursor-pointer"
-                            onClick={() =>
+                            checked={form.featureFlags[key]}
+                            onCheckedChange={(v) =>
                               setForm((p) => ({
                                 ...p,
                                 featureFlags: {
                                   ...p.featureFlags,
-                                  [key]: !p.featureFlags[key],
+                                  [key]: v,
                                 },
                               }))
                             }
-                          >
-                            <div
-                              role="checkbox"
-                              aria-checked={form.featureFlags[key]}
-                              className={`w-4 h-4 shrink-0 border flex items-center justify-center transition-colors ${
-                                form.featureFlags[key]
-                                  ? "bg-primary border-primary"
-                                  : "bg-transparent border-muted-foreground"
-                              }`}
-                            >
-                              {form.featureFlags[key] && (
-                                <Check
-                                  size={10}
-                                  className="text-primary-foreground"
-                                  strokeWidth={3}
-                                />
-                              )}
-                            </div>
-                            <span
-                              className="text-[10px] tracking-[0.1em] uppercase text-foreground select-none"
-                              style={FONT_SANS}
-                            >
-                              {FEATURE_FLAG_LABELS[key]}
-                            </span>
-                          </div>
+                            label={FEATURE_FLAG_LABELS[key]}
+                            labelClassName="text-foreground"
+                          />
                         ))}
                       </div>
                     </div>
