@@ -49,6 +49,8 @@ export type CartItem = {
   size: string; // "—" when the variant carries no size attribute
   color: string;
   quantity: number;
+  /** Weight of this variant in grams (from variant metadata, 0 when unknown). */
+  weightGrams: number;
 };
 
 type CartContextValue = {
@@ -83,6 +85,7 @@ type MetaEntry = {
   currency: string | null;
   size: string | null;
   color: string | null;
+  weightGrams?: number;
 };
 
 function readMeta(): Record<string, MetaEntry> {
@@ -260,6 +263,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         size: meta?.size ?? "—",
         color: meta?.color ?? "—",
         quantity: item.qty,
+        weightGrams: meta?.weightGrams ?? 0,
       },
     ];
   });

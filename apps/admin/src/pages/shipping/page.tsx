@@ -594,7 +594,10 @@ function ZoneEditor({
           )}
 
           {(zone.rates ?? []).map((r, i) => (
-            <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
+            <div
+              key={i}
+              className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end"
+            >
               <EF label="Min (g, inclusive)">
                 <input
                   type="number"
@@ -785,6 +788,15 @@ function ZoneEditor({
             onChange={(e) => set("customerNote", e.target.value || undefined)}
             className="checkout-input"
             placeholder="Import duties and taxes are payable by the recipient on delivery."
+          />
+        </EF>
+        <EF label="Currency" hint="ISO 4217 code for fees returned by this method (e.g. NGN, GBP)">
+          <input
+            value={zone.currency ?? ""}
+            onChange={(e) => set("currency", e.target.value.toUpperCase() || undefined)}
+            className="checkout-input"
+            placeholder="NGN"
+            maxLength={3}
           />
         </EF>
       </Section>

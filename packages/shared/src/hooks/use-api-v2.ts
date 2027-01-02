@@ -787,6 +787,14 @@ export function useAdminUpdateVariantStockSettings() {
   );
 }
 
+export function useAdminUpdateVariant() {
+  return useMutation2(
+    ["v2-store-product-variants"],
+    ({ id, dto }: { id: string; dto: Record<string, unknown> }) =>
+      adminCatalogue.updateVariant(id, dto),
+  );
+}
+
 export function useAdminSegmentPreview() {
   return useMutation2(["v2-admin-campaigns"], (id: string) => segments.preview(id));
 }

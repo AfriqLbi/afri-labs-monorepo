@@ -25,6 +25,7 @@ import {
   useProductVariants,
   useAdminUpdateVariantStockSettings,
   useAdminCreatePrice,
+  useAdminUpdateVariant,
 } from "@labi/shared/hooks/use-api-v2.ts";
 import { adminMedia } from "@labi/shared/lib/api.ts";
 import type { ApiProduct } from "@labi/shared/lib/api.ts";
@@ -65,6 +66,7 @@ function emptyForm() {
     sizePreorders: {} as Record<string, boolean>,
     sizeLeadDays: {} as Record<string, string>,
     sizePrices: {} as Record<string, string>,
+    sizeWeights: {} as Record<string, string>,
   };
 }
 
@@ -88,6 +90,7 @@ function productToForm(p: ApiProduct) {
     sizePreorders: {} as Record<string, boolean>,
     sizeLeadDays: {} as Record<string, string>,
     sizePrices: {} as Record<string, string>,
+    sizeWeights: {} as Record<string, string>,
   };
 }
 
@@ -120,10 +123,14 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
   // Edit mode — per-variant price overrides (variantId → price string in major units)
   const [variantPrices, setVariantPrices] = useState<Record<string, string>>({});
 
+  // Edit mode — per-variant weight overrides (variantId → weight string in grams)
+  const [variantWeights, setVariantWeights] = useState<Record<string, string>>({});
+
   const createMut = useAdminCreateProduct();
   const updateMut = useAdminUpdateProduct();
   const createPriceMut = useAdminCreatePrice();
   const updateStockSettingsMut = useAdminUpdateVariantStockSettings();
+  const updateVariantMut = useAdminUpdateVariant();
   const { storeId, currency, country } = useStoreScope();
   const minorUnit = country?.minorUnit ?? 100;
   const mastersQuery = useAdminMasterProducts({
@@ -140,6 +147,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
     createMut.isPending ||
     updateMut.isPending ||
     updateStockSettingsMut.isPending ||
+    updateVariantMut.isPending ||
     createPriceMut.isPending;
 
   // Edit mode — load existing variants for the stock/preorder section
@@ -156,6 +164,7 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
       setMasterLimit(100);
       setVariantPreorders({});
       setVariantPrices({});
+      setVariantWeights({});
       modeDefaulted.current = Boolean(product);
     }
   }, [open, product]);
@@ -311,6 +320,21 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
       if (Object.keys(sizePricesMap).length > 0) {
         dto.sizePrices = sizePricesMap;
       }
+
+      // Per-size weights in grams
+      const sizeWeightsMap: Record<string, number> = {};
+      for (const sz of sizeDefs) {
+        const key = sz === "One size" ? "default" : sz;
+        const raw = form.sizeWeights?.[key] ?? "";
+        const grams = parseInt(raw, 10);
+        if (raw && !isNaN(grams) && grams >= 0) {
+          sizeWeightsMap[key] = grams;
+        }
+      }
+      if (Object.keys(sizeWeightsMap).length > 0) {
+        dto.sizeWeights = sizeWeightsMap;
+      }
+
       dto.currency = currency;
 
       // Shared variant payload — assembled once for both master modes so the
@@ -381,6 +405,21 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
               ),
             );
           }
+        }
+        // Fire updateVariant for each variant whose weight was changed
+        const weightEntries = Object.entries(variantWeights).filter(([, v]) => {
+          const g = parseInt(v, 10);
+          return v !== "" && !isNaN(g) && g >= 0;
+        });
+        if (weightEntries.length > 0) {
+          await Promise.all(
+            weightEntries.map(([variantId, gramsStr]) =>
+              updateVariantMut.mutateAsync({
+                id: variantId,
+                dto: { weightGrams: parseInt(gramsStr, 10) },
+              }),
+            ),
+          );
         }
         toast.success("Product updated");
       } else {
@@ -942,6 +981,31 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                                       className="checkout-input w-24"
                                     />
                                   </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <label
+                                      className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                      style={FONT_SANS}
+                                    >
+                                      Weight (g)
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step={1}
+                                      value={form.sizeWeights?.[key] ?? ""}
+                                      onChange={(e) =>
+                                        setForm((f) => ({
+                                          ...f,
+                                          sizeWeights: {
+                                            ...(f.sizeWeights ?? {}),
+                                            [key]: e.target.value,
+                                          },
+                                        }))
+                                      }
+                                      placeholder="0"
+                                      className="checkout-input w-20"
+                                    />
+                                  </div>
                                   <label className="flex items-center gap-1.5 cursor-pointer select-none">
                                     <input
                                       type="checkbox"
@@ -1067,6 +1131,31 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                                     }
                                     placeholder="0.00"
                                     className="checkout-input w-24"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <label
+                                    className="text-[10px] tracking-[0.1em] uppercase text-muted-foreground"
+                                    style={FONT_SANS}
+                                  >
+                                    Weight (g)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={1}
+                                    value={
+                                      variantWeights[v._id] ??
+                                      (v.weightGrams != null ? String(v.weightGrams) : "")
+                                    }
+                                    onChange={(e) =>
+                                      setVariantWeights((prev) => ({
+                                        ...prev,
+                                        [v._id]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="0"
+                                    className="checkout-input w-20"
                                   />
                                 </div>
                                 <label className="flex items-center gap-1.5 cursor-pointer select-none">

@@ -274,6 +274,7 @@ export type VariantView = {
   availabilityStatus: "in_stock" | "preorder" | "out_of_stock";
   preorderEnabled: boolean;
   preorderLeadDays: number | null;
+  weightGrams?: number;
 };
 
 export type ProductListItem = {
@@ -2267,6 +2268,7 @@ export const delivery = {
     estimatedDays: { min: number; max: number };
     isActive?: boolean;
     freeDeliveryThresholdMinorUnits?: number | null;
+    currency?: string;
   }) {
     return request<OrgDoc>("POST", "/delivery-methods", dto, {
       context: "admin",
