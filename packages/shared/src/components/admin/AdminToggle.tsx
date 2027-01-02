@@ -106,7 +106,7 @@ export function AdminCheckbox({
   }
 
   return (
-    <label className={cn("flex items-center gap-2 cursor-pointer select-none", className)}>
+    <div className={cn("flex items-center gap-2 cursor-pointer select-none", className)}>
       {control}
       {typeof label === "string" ? (
         <span
@@ -126,6 +126,6 @@ export function AdminCheckbox({
           {hint}
         </span>
       )}
-    </label>
+    </div>
   );
 }
