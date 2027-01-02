@@ -974,7 +974,10 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
                       </Field>
                     </>
                   )}
-                  <Field label="Price (NGN) *">
+                  <Field
+                    label={`Price (${currency}) *`}
+                    hint="Default for all sizes — override per size below"
+                  >
                     <input
                       type="number"
                       min={0}

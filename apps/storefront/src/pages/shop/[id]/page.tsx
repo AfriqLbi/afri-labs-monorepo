@@ -2,7 +2,6 @@
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { ArrowLeft, Heart, ShoppingBag, ChevronDown, ChevronRight, Share2 } from "lucide-react";
-import { formatPrice } from "@labi/shared/lib/products.ts";
 import Header from "../../_components/Header.tsx";
 import Footer from "../../_components/Footer.tsx";
 import ProductCard from "../../_components/ProductCard.tsx";
@@ -318,16 +317,9 @@ function ProductDetail({ product, similar }: { product: ApiProduct; similar: Api
                   {formatAmount(product.compareAtPrice * 100, product.currency)}
                 </p>
               )}
-              {/* Secondary NGN price when showing a non-NGN currency */}
-              {activeCurrency !== "NGN" && (
-                <p
-                  className="text-muted-foreground text-sm"
-                  style={{ fontFamily: "'Montserrat', sans-serif" }}
-                  aria-label={`Original price: ${formatPrice(product.price)}`}
-                >
-                  · {formatPrice(product.price)}
-                </p>
-              )}
+              {/* Secondary NGN price when showing a non-NGN currency — removed:
+                  product.price is already in the store's own currency minor
+                  units so displaying it with a ₦ symbol is misleading. */}
             </div>
 
             {/* Sizes */}
