@@ -1684,8 +1684,14 @@ export const shipping = {
     orderValue?: number;
     weightGrams?: number;
   }): Promise<ShippingEstimateResult> {
-    void dto.cartId;
     // Call POST /api/v1/shipping/estimate directly (the canonical v1 endpoint).
+    // cartId lets the backend resolve the cart weight from variant records —
+    // authoritative over the client-side cart metadata — and orderValue is the
+    // subtotal in minor units so free-delivery thresholds can apply.
+    const transportFailure: ShippingEstimateResult = {
+      status: "NO_ZONE",
+      message: "We couldn't estimate delivery just now — please try again.",
+    };
     try {
       const res = await fetch(`${API_V2_BASE}/shipping/estimate`, {
         method: "POST",
@@ -1697,16 +1703,14 @@ export const shipping = {
             postalCode: dto.address.postalCode,
           },
           pickup: dto.pickup,
-          orderValue: dto.orderValue,
-          weightGrams: dto.weightGrams,
+          ...(dto.orderValue != null ? { orderValue: dto.orderValue } : {}),
+          ...(dto.cartId ? { cartId: dto.cartId } : {}),
+          ...(dto.weightGrams != null ? { weightGrams: dto.weightGrams } : {}),
         }),
       });
 
       if (!res.ok) {
-        return {
-          status: "NO_ZONE",
-          message: "Delivery is not configured for this destination yet.",
-        };
+        return transportFailure;
       }
 
       const data = (await res.json()) as {
@@ -1715,6 +1719,7 @@ export const shipping = {
         currency?: string;
         methodId?: string;
         methodName?: string;
+        chargeableWeightGrams?: number;
       };
 
       if (data.type === "PICKUP") {
@@ -1727,6 +1732,8 @@ export const shipping = {
         };
       }
 
+      // A CALCULATED response without a fee is a malformed reply, not a quote
+      // situation — surface the retry message instead of the quote copy.
       if (data.type === "CALCULATED" && data.fee != null) {
         return {
           status: "CALCULATED",
@@ -1736,7 +1743,7 @@ export const shipping = {
             amount: data.fee,
           },
           source: "delivery-method",
-          chargeableWeightGrams: null,
+          chargeableWeightGrams: data.chargeableWeightGrams ?? null,
           etaDays: null,
           customerNote: null,
         };
@@ -1749,6 +1756,10 @@ export const shipping = {
         };
       }
 
+      if (data.type === "CALCULATED") {
+        return transportFailure;
+      }
+
       // QUOTE_REQUIRED
       return {
         status: "QUOTE_REQUIRED",
@@ -1759,7 +1770,7 @@ export const shipping = {
         customerNote: null,
       };
     } catch {
-      return { status: "NO_ZONE", message: "Delivery is not configured for this destination yet." };
+      return transportFailure;
     }
   },
 };

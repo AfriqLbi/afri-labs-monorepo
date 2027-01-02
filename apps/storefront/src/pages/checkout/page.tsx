@@ -109,6 +109,45 @@ function toIso(country: string): string {
   return map[country.toLowerCase()] ?? country.toUpperCase();
 }
 
+// ── Currency helpers ───────────────────────────────────────────────────────────
+// Shipping estimate fees are denominated in the matched delivery method's
+// currency (ISO 4217), which can differ from the storefront display currency.
+
+const ZERO_DECIMAL_CURRENCIES = new Set([
+  "BIF",
+  "CLP",
+  "DJF",
+  "GNF",
+  "ISK",
+  "JPY",
+  "KMF",
+  "KRW",
+  "PYG",
+  "RWF",
+  "UGX",
+  "UYI",
+  "VND",
+  "VUV",
+  "XAF",
+  "XOF",
+]);
+
+function minorDivisor(currency: string | null | undefined): number {
+  return ZERO_DECIMAL_CURRENCIES.has(String(currency ?? "NGN").toUpperCase()) ? 1 : 100;
+}
+
+/** Format a shipping fee given in the method currency's minor units. */
+function formatShippingFee(amountMinor: number, currency: string): string {
+  const major = amountMinor / minorDivisor(currency);
+  const isNgn = currency.toUpperCase() === "NGN";
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: isNgn ? 0 : 2,
+    maximumFractionDigits: isNgn ? 0 : 2,
+  }).format(major);
+}
+
 // ── Main Component ─────────────────────────────────────────────────────────────
 
 export default function CheckoutPage() {
@@ -179,23 +218,41 @@ export default function CheckoutPage() {
     0,
   );
 
-  // True when at least one cart item has no weight data — seeded before this
-  // deploy or from a product with no weight set. The shipping fee may then be
-  // computed as if the cart weighs nothing, which could put it in the wrong
-  // bracket.
-  const hasWeightGap = items.length > 0 && totalWeightGrams === 0;
+  // Server-side weight resolution covers carts whose local metadata predates
+  // variant weights, so the amber banner is only needed when there is also no
+  // server cart to resolve from.
+  const hasWeightGap = items.length > 0 && totalWeightGrams === 0 && !serverCart?.id;
+
+  // Subtotal in the display currency's minor units — the unit the backend's
+  // free-delivery thresholds compare against.
+  const orderValueMinorUnits = Math.round(subtotal * minorDivisor(activeCurrency));
 
   const { data: shippingEst, isLoading: estLoading } = useShippingEstimate(
     estimateAddress,
     totalWeightGrams,
+    serverCart?.id,
+    undefined,
+    orderValueMinorUnits,
   );
 
-  // Compute the shipping fee and UI state from the estimate
-  const shippingFeeNaira = (() => {
-    if (!shippingEst) return null;
-    if (shippingEst.status === "CALCULATED") return shippingEst.fee.amount / 100;
-    if (shippingEst.status === "PICKUP") return 0;
-    return null; // QUOTE_REQUIRED or NO_ZONE
+  // The estimate fee is denominated in the matched delivery method's currency.
+  // Fold it into the active-currency total only when the currencies agree;
+  // otherwise show it in its own currency and keep the total at the subtotal —
+  // the order pipeline prices shipping server-side regardless.
+  const calculatedFee = shippingEst?.status === "CALCULATED" ? shippingEst.fee : null;
+  const feeAddableMajor =
+    calculatedFee && calculatedFee.currency === activeCurrency
+      ? calculatedFee.amount / minorDivisor(calculatedFee.currency)
+      : null;
+  const shippingFeeNaira =
+    shippingEst == null ? null : shippingEst.status === "PICKUP" ? 0 : feeAddableMajor;
+  const shippingLineLabel = (() => {
+    if (shippingEst == null || calculatedFee == null) return null;
+    if (calculatedFee.amount === 0) return "Free";
+    const formatted = formatShippingFee(calculatedFee.amount, calculatedFee.currency);
+    return calculatedFee.currency === activeCurrency
+      ? formatted
+      : `${formatted} · charged in ${calculatedFee.currency}`;
   })();
 
   const isQuoteZone = shippingEst?.status === "QUOTE_REQUIRED";
@@ -722,7 +779,7 @@ export default function CheckoutPage() {
               <OrderSummary
                 lines={serverCart?.lines ?? []}
                 subtotal={subtotal}
-                shippingFeeNaira={shippingFeeNaira}
+                shippingLineLabel={shippingLineLabel}
                 isQuoteZone={isQuoteZone}
                 estLoading={estLoading && step === "payment"}
                 total={total}
@@ -858,7 +915,9 @@ function ShippingEstimateBanner({
               className="text-sm text-primary font-semibold"
               style={{ fontFamily: "'Montserrat', sans-serif" }}
             >
-              {estimate.fee.amount === 0 ? "Free" : formatAmount(estimate.fee.amount)}
+              {estimate.fee.amount === 0
+                ? "Free"
+                : formatShippingFee(estimate.fee.amount, estimate.fee.currency)}
             </p>
           )}
           {hasWeightGap && (
@@ -900,7 +959,7 @@ import type { ServerCartLine } from "@labi/shared/lib/api.ts";
 function OrderSummary({
   lines,
   subtotal,
-  shippingFeeNaira,
+  shippingLineLabel,
   isQuoteZone,
   estLoading,
   total,
@@ -908,7 +967,7 @@ function OrderSummary({
 }: {
   lines: ServerCartLine[];
   subtotal: number;
-  shippingFeeNaira: number | null;
+  shippingLineLabel: string | null;
   isQuoteZone: boolean;
   estLoading: boolean;
   total: number;
@@ -986,10 +1045,10 @@ function OrderSummary({
                 <Loader2 size={12} className="animate-spin text-muted-foreground inline" />
               ) : isQuoteZone ? (
                 <span className="text-primary italic">Quoted after order</span>
-              ) : shippingFeeNaira === 0 ? (
+              ) : shippingLineLabel === "Free" ? (
                 <span className="text-emerald-400">Free</span>
-              ) : shippingFeeNaira != null ? (
-                formatAmount(shippingFeeNaira * 100)
+              ) : shippingLineLabel != null ? (
+                shippingLineLabel
               ) : (
                 <span className="text-muted-foreground">—</span>
               )}

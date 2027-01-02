@@ -406,18 +406,27 @@ export default function ProductFormModal({ open, onClose, product }: Props) {
             );
           }
         }
-        // Fire updateVariant for each variant whose weight was changed
-        const weightEntries = Object.entries(variantWeights).filter(([, v]) => {
-          const g = parseInt(v, 10);
-          return v !== "" && !isNaN(g) && g >= 0;
-        });
-        if (weightEntries.length > 0) {
+        // Fire updateVariant only for weights that actually differ from the
+        // loaded value. An emptied field clears a previously stored weight
+        // (weightGrams: null) instead of being skipped.
+        const originalWeights = new Map(
+          variants.map((v) => [v._id, v.weightGrams ?? null] as const),
+        );
+        const weightUpdates: { id: string; weightGrams: number | null }[] = [];
+        for (const [variantId, raw] of Object.entries(variantWeights)) {
+          const original = originalWeights.get(variantId) ?? null;
+          if (raw === "") {
+            if (original != null) weightUpdates.push({ id: variantId, weightGrams: null });
+            continue;
+          }
+          const grams = parseInt(raw, 10);
+          if (isNaN(grams) || grams < 0) continue;
+          if (grams !== original) weightUpdates.push({ id: variantId, weightGrams: grams });
+        }
+        if (weightUpdates.length > 0) {
           await Promise.all(
-            weightEntries.map(([variantId, gramsStr]) =>
-              updateVariantMut.mutateAsync({
-                id: variantId,
-                dto: { weightGrams: parseInt(gramsStr, 10) },
-              }),
+            weightUpdates.map(({ id, weightGrams }) =>
+              updateVariantMut.mutateAsync({ id, dto: { weightGrams } }),
             ),
           );
         }

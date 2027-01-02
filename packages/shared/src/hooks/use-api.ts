@@ -862,16 +862,17 @@ export function useShippingEstimate(
   weightGrams?: number,
   cartId?: string,
   pickup?: boolean,
+  orderValue?: number,
 ) {
-  void cartId;
-  void pickup;
   return useQuery({
-    queryKey: ["shipping-estimate", address, weightGrams],
+    queryKey: ["shipping-estimate", address, weightGrams, cartId, orderValue],
     queryFn: (): Promise<import("../lib/api.ts").ShippingEstimateResult> => {
       return shipping.estimate({
         address: { country: address!.country, state: address?.state },
         weightGrams,
+        cartId,
         pickup,
+        orderValue,
       });
     },
     enabled: !!address?.country,
@@ -915,6 +916,7 @@ export function useAdminShippingZones() {
             pickupAvailable: String(m["type"] ?? "") === "store_pickup",
             estimateRange: undefined as { minNgn: number; maxNgn: number } | undefined,
             customerNote: undefined as string | undefined,
+            currency: String(m["currency"] ?? "NGN"),
           }));
         }),
     staleTime: 5 * 60_000,
@@ -963,6 +965,7 @@ export function useAdminCreateShippingZone() {
           },
           isActive: dto.isActive ?? true,
           freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
+          currency: dto.currency,
         }),
       ),
     onSuccess: () => {
@@ -987,6 +990,7 @@ export function useAdminUpdateShippingZone() {
           name: dto.name,
           isActive: dto.isActive,
           freeDeliveryThresholdMinorUnits: dto.freeOverNgn ?? null,
+          currency: dto.currency,
         }),
       ),
     onSuccess: () => {
